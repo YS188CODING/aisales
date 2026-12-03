@@ -10,7 +10,18 @@ without changing code.
 > 每个客户下可有多个项目，按 START → 30 → 60 → 90 → 100 推进，每一步都要证据；业绩按「现有业务 A / 新项目 B / 新客户 C」
 > 三类考核。ERP 作为后台系统（订单、回款、客户编码），CRM 作为前台系统。所有公司差异写在 `config/company.yaml`。
 
-## Try the demo (2 minutes)
+## Try it in your browser (no install)
+
+1. Open <https://github.com/YS188CODING/aisales> while logged in to GitHub.
+2. Click the green **Code** button → **Codespaces** tab → **Create codespace on main**.
+3. Wait 2–3 minutes while it installs. A browser tab with the login page opens by itself
+   (if not: open the **Ports** tab at the bottom and click the globe icon next to port 8000).
+4. Log in with a demo account, password `demo1234`.
+
+Codespaces is free for personal GitHub accounts up to a monthly limit. Stop the codespace when you finish
+(github.com/codespaces → ⋯ → Stop) so it doesn't use up free hours.
+
+## Try the demo on your own computer (needs Python 3.10+)
 
 ```bash
 pip install -r requirements.txt
