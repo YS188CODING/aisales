@@ -1,11 +1,18 @@
 {
   "name": "AISales demo",
   "image": "mcr.microsoft.com/devcontainers/python:3.12",
-  "containerEnv": { "DEMO_MODE": "true" },
-  "postCreateCommand": "pip install -r requirements.txt && python -m scripts.seed_demo --reset",
-  "postAttachCommand": "uvicorn aisales.main:app --host 0.0.0.0 --port 8000",
-  "forwardPorts": [8000],
+  "containerEnv": {
+    "DEMO_MODE": "true"
+  },
+  "postCreateCommand": "python3 -m pip install -r requirements.txt && python3 -m scripts.seed_demo --reset",
+  "postAttachCommand": "bash start.sh",
+  "forwardPorts": [
+    8000
+  ],
   "portsAttributes": {
-    "8000": { "label": "AISales", "onAutoForward": "openBrowser" }
+    "8000": {
+      "label": "AISales",
+      "onAutoForward": "openBrowser"
+    }
   }
 }
