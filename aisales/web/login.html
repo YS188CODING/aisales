@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in</title><link rel="stylesheet" href="/static/style.css"></head>
+<body style="padding:0">
+<main style="max-width:380px;margin-top:10vh">
+  <div class="card">
+    <h2 id="company" style="font-size:19px">AISales</h2>
+    <p class="muted">AI-assisted B2B sales CRM</p>
+    <form id="f">
+      <label>Email</label><input name="email" type="email" autocomplete="username" required>
+      <label>Password</label><input name="password" type="password" autocomplete="current-password" required>
+      <p id="err" style="color:var(--bad);min-height:1em"></p>
+      <button style="width:100%">Log in</button>
+    </form>
+  </div>
+  <div class="card" id="demo" hidden>
+    <h2>Demo accounts</h2>
+    <p class="muted">Password for all: <b>demo1234</b>. Tap one to fill it in.</p>
+    <div class="list" id="demoList"></div>
+  </div>
+</main>
+<script>
+const DEMO = [
+  ["anna@demo.com", "Anna Chen", "Sales rep. Strong current business, few new customers"],
+  ["ben@demo.com", "Ben Park", "Sales rep. Hunter: many new customers, little revenue yet"],
+  ["carlos@demo.com", "Carlos Silva", "Sales rep. Balanced, but some deals are stuck"],
+  ["daniel@demo.com", "Daniel Wu", "Manager of team East (Anna, Ben)"],
+  ["grace@demo.com", "Grace Lee", "Sales director / admin: sees everything, imports ERP data"],
+];
+fetch("/api/login-info").then(r => r.json()).then(info => {
+  document.getElementById("company").textContent = info.company;
+  if (info.demo) {
+    document.getElementById("demo").hidden = false;
+    document.getElementById("demoList").innerHTML = DEMO.map(([e, n, d]) =>
+      `<a class="item" href="#" data-e="${e}"><b>${n}</b> <span class="muted">${e}</span><br><span class="muted">${d}</span></a>`).join("");
+    document.querySelectorAll("[data-e]").forEach(a => a.onclick = (ev) => {
+      ev.preventDefault();
+      document.querySelector("[name=email]").value = a.dataset.e;
+      document.querySelector("[name=password]").value = "demo1234";
+    });
+  }
+});
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch("/auth/login", { method: "POST", body: new FormData(e.target) });
+  if (r.ok) {
+    const next = new URLSearchParams(location.search).get("next");
+    location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/today.html";
+  } else {
+    document.getElementById("err").textContent = (await r.json()).detail;
+  }
+};
+</script>
+</body></html>

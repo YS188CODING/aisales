@@ -1,0 +1,56 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customers</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main>
+  <div class="row" style="margin-bottom:10px">
+    <input id="q" class="grow" style="width:auto">
+    <button id="newBtn"></button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="card"><div class="list" id="list"></div></div>
+  <p class="muted" id="rule"></p>
+</main>
+<script>
+(async () => {
+  await shell("accounts", "customers");
+  let status = qs("status") || "";
+  $("#q").placeholder = t("search");
+  $("#newBtn").textContent = "+ " + t("new_customer");
+  async function load() {
+    const data = await api("GET", `/api/accounts?status=${status}&q=${encodeURIComponent($("#q").value)}`);
+    const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
+    $("#chips").innerHTML = [["", t("ALL") + " " + total], ...Object.entries(data.counts).map(([k, n]) => [k, `${t(k)} ${n}`])]
+      .map(([k, label]) => `<span class="chip ${k === status ? "on" : ""}" data-k="${k}">${esc(label)}</span>`).join("");
+    document.querySelectorAll("[data-k]").forEach(c => c.onclick = () => { status = c.dataset.k; load(); });
+    $("#list").innerHTML = data.rows.length ? data.rows.map(a => `
+      <a class="item" href="/account.html?id=${a.id}">
+        <div class="row"><b class="grow">${esc(a.name)}</b><span class="tag">${t(a.status)}</span></div>
+        <div class="muted">${esc([a.country, a.industry].filter(Boolean).join(" · "))}
+          · ${a.owner_name ? esc(a.owner_name) : t("pool")}
+          ${a.open_projects ? ` · ${a.open_projects} ${t("open_projects")} · ${money(a.pipeline)}` : ""}</div>
+      </a>`).join("") : `<div class="empty">${t("no_customers")}</div>`;
+  }
+  $("#q").oninput = () => load();
+  $("#newBtn").onclick = () => openDialog(`
+      <h2>${t("new_customer")}</h2>
+      <label>Name</label><input name="name" required>
+      <div class="grid2"><div><label>Country</label><input name="country"></div>
+      <div><label>Industry</label><input name="industry"></div></div>
+      <label>Notes</label><textarea name="notes"></textarea>`,
+    async (d) => {
+      try {
+        const r = await api("POST", "/api/accounts", { ...d, claim: true });
+        location.href = "/account.html?id=" + r.id;
+      } catch (e) {
+        if (e.detail && e.detail.id) { toast(`${e.message}: ${e.detail.name} (${e.detail.owner || t("pool")})`); throw new Error("keep"); }
+        throw e;
+      }
+    });
+  $("#rule").textContent = App.lang === "zh"
+    ? "客户状态由系统根据项目和 ERP 订单自动计算：公海＝无负责人；潜在＝有负责人无项目；接洽＝有 START/30/60 项目；交易＝有 90/100 项目或近 12 个月有订单；流失＝已标记流失。"
+    : "Status is computed from projects and ERP orders: Suspect = no owner; Potential = owner, no project; Approach = open project at START/30/60; Active = project at 90/100 or an order in the last 12 months; Churned = marked churned.";
+  load();
+})();
+</script>
+</body></html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main>
+  <div class="card">
+    <h2>ERP import (ERP → CRM)</h2>
+    <p class="muted">Upload an Excel (.xlsx) or CSV file. "Preview" checks every row and changes nothing;
+      "Import" saves only if there are no errors. Re-importing the same file is safe.</p>
+    <div class="grid2">
+      <div><label>Kind</label><select id="kind"><option value="customers">Customers (code, name, country, industry)</option>
+        <option value="orders">Orders &amp; payments</option></select></div>
+      <div><label>File</label><input type="file" id="file" accept=".xlsx,.csv"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="preview">Preview</button><button id="commit">Import</button>
+      <a class="grow" style="text-align:right" id="tpl" href="#">Download template</a>
+    </div>
+    <pre id="report" class="muted" style="white-space:pre-wrap"></pre>
+  </div>
+  <div class="card">
+    <h2>ERP export (CRM → ERP)</h2>
+    <div class="list">
+      <a class="item" href="/api/erp/export/new_customers.csv">New customers to create in the ERP (active, no ERP code yet)</a>
+      <a class="item" href="/api/erp/export/won_projects.csv">Won projects to turn into sales orders</a>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Targets</h2>
+    <p class="muted">Yearly target per rep and stream, in the base currency.</p>
+    <div id="targets"></div>
+  </div>
+  <div class="card">
+    <h2>Add user</h2>
+    <form id="userForm" class="grid2">
+      <div><label>Name</label><input name="name" required></div>
+      <div><label>Email</label><input name="email" type="email" required></div>
+      <div><label>Password (8+ characters)</label><input name="password" type="password" minlength="8" required></div>
+      <div><label>Role</label><select name="role"><option>SALES</option><option>MANAGER</option><option>ADMIN</option></select></div>
+      <div><label>Team</label><input name="team"></div>
+      <div style="align-self:end"><button>Add</button></div>
+    </form>
+  </div>
+  <div class="card"><h2>AI</h2><p id="ai" class="muted"></p></div>
+</main>
+<script>
+(async () => {
+  await shell("admin", "admin");
+  const kind = () => $("#kind").value;
+  $("#tpl").onclick = (e) => { e.preventDefault(); location.href = `/api/erp/template/${kind()}.csv`; };
+  async function upload(commit) {
+    const f = $("#file").files[0];
+    if (!f) return toast("Choose a file first");
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const r = await api("POST", `/api/erp/import/${kind()}?commit=${commit}`, fd);
+      $("#report").textContent = `${r.rows} rows · new ${r.created} · updated ${r.updated} · errors ${r.error_count}`
+        + (r.committed ? "\nSaved." : commit ? "\nNot saved: fix the errors and try again." : "\nPreview only, nothing saved.")
+        + (r.errors.length ? "\n\n" + r.errors.join("\n") : "");
+    } catch (e) { toast(e.message); }
+  }
+  $("#preview").onclick = () => upload(false);
+  $("#commit").onclick = () => upload(true);
+
+  const year = new Date().getFullYear();
+  const [users, dash] = await Promise.all([api("GET", "/api/users"), api("GET", "/api/dashboard")]);
+  const reps = users.filter(u => u.role === "SALES");
+  const tgt = Object.fromEntries(dash.reps.map(r => [r.user_id, r.streams]));
+  $("#targets").innerHTML = `<table><tr><th>Rep</th><th>A</th><th>B</th><th>C</th></tr>${reps.map(u => `<tr><td>${esc(u.name)}</td>
+    ${["A", "B", "C"].map(s => `<td><input type="number" min="0" data-u="${u.id}" data-s="${s}" value="${tgt[u.id]?.[s]?.target ?? ""}"></td>`).join("")}</tr>`).join("")}</table>`;
+  document.querySelectorAll("[data-u]").forEach(inp => inp.onchange = async () => {
+    await api("PUT", "/api/targets", { year, user_id: Number(inp.dataset.u), stream: inp.dataset.s, amount: Number(inp.value || 0) });
+    toast("✓");
+  });
+  $("#userForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("POST", "/api/users", Object.fromEntries(new FormData(e.target))); toast("✓"); e.target.reset(); }
+    catch (err) { toast(err.message); }
+  };
+  const ai = await api("GET", "/api/ai/stats");
+  $("#ai").textContent = `Mode: ${App.cfg.ai === "ai" ? "AI model connected" : "rules only (set ANTHROPIC_API_KEY or AI_API_KEY to connect a model)"}. `
+    + `Drafts: ${ai.drafts}, accepted: ${ai.accepted}, acceptance rate: ${pct(ai.acceptance_rate)}.`;
+})();
+</script>
+</body></html>

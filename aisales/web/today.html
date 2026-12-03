@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Today</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main>
+  <div class="chips" id="scope"></div>
+  <div class="card"><h2 id="title"></h2><div class="list" id="list"></div></div>
+  <p class="muted" id="legend"></p>
+</main>
+<script>
+(async () => {
+  await shell("today", "today");
+  let scope = "me";
+  const canTeam = App.me.role !== "SALES";
+  async function load() {
+    $("#scope").innerHTML = canTeam ? ["me", "team"].map(s =>
+      `<span class="chip ${s === scope ? "on" : ""}" data-s="${s}">${t(s === "me" ? "my_day" : "team_day")}</span>`).join("") : "";
+    document.querySelectorAll("[data-s]").forEach(c => c.onclick = () => { scope = c.dataset.s; load(); });
+    const items = await api("GET", "/api/today?scope=" + scope);
+    $("#title").textContent = `${t("today")} · ${new Date().toISOString().slice(0, 10)} · ${items.length}`;
+    $("#list").innerHTML = items.length ? items.map(i => `
+      <a class="item prio-${i.priority}" href="${esc(i.link)}">${esc(i.text)}
+        ${scope === "team" && i.owner ? `<br><span class="muted">${esc(i.owner)}</span>` : ""}</a>`).join("")
+      : `<div class="empty">${t("nothing_today")}</div>`;
+    $("#legend").textContent = App.lang === "zh"
+      ? "红色：今天必须处理（到期跟进、超期、逾期回款）。绿色：可以推进阶段。灰色：补齐证据、开发新客户。"
+      : "Red: act today (follow-ups due, stuck deals, overdue payments). Green: ready to move a stage. Grey: missing evidence and new-customer coverage.";
+  }
+  load();
+})();
+</script>
+</body></html>

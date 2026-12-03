@@ -1,0 +1,111 @@
+# AISales company settings.
+# Copy this file to config/company.yaml and edit it for your company.
+# Everything company-specific lives here: no code changes needed.
+
+company:
+  name: "Demo Industrial Co."
+  base_currency: "USD"          # all reports are converted to this currency
+  default_language: "en"        # en | zh
+  # Fixed rates keep reports reproducible. 1 unit of currency = rate x base currency.
+  fx_rates:
+    USD: 1.0
+    CNY: 0.14
+    EUR: 1.08
+    THB: 0.028
+    VND: 0.00004
+
+# Product lines / business units. A project belongs to exactly one.
+business_units:
+  - code: MATERIALS
+    name: { en: "Materials", zh: "材料" }
+  - code: EQUIPMENT
+    name: { en: "Equipment", zh: "设备" }
+
+# Where leads come from. Used by gates and reports.
+lead_sources: [EXHIBITION, WEBSITE, REFERRAL, EXISTING_CUSTOMER, COLD_CALL, MARKETING]
+
+# Extra project fields specific to your business. They appear on the project
+# page and can be required by stage gates (below) by their key.
+project_fields:
+  - key: application
+    label: { en: "Application / use case", zh: "应用场景" }
+  - key: sample_sent
+    label: { en: "Sample / demo given", zh: "已送样 / 已演示" }
+  - key: delivery_terms
+    label: { en: "Delivery terms", zh: "交付条款" }
+
+# The leads cycle. A project moves one stage at a time; every move must pass
+# the gate of the stage it enters. "probability" weights the forecast.
+# "max_days" is how long a project may sit in the stage before it is flagged.
+#
+# Gate rule types:
+#   field: <name>                      project field is filled
+#   field: <name>, equals: <value>     project field has this exact value
+#   activity: <TYPE>, min: <n>         at least n activities of this type logged
+#   erp_orders: <n>                    at least n ERP orders linked to the project
+#   erp_paid: <n>                      at least n of those orders fully paid
+stages:
+  - code: "START"
+    name: { en: "Start", zh: "开始" }
+    probability: 0.05
+    max_days: 14
+    gate: []
+  - code: "30"
+    name: { en: "30 Qualified", zh: "30 需求确认" }
+    probability: 0.30
+    max_days: 45
+    gate:
+      - { field: need }
+      - { field: contact_id }
+      - { field: source }
+  - code: "60"
+    name: { en: "60 Solution", zh: "60 方案验证" }
+    probability: 0.60
+    max_days: 60
+    gate:
+      - { field: application }
+      - { field: sample_sent }
+      - { field: annual_volume }
+      - { field: decision_process }
+  - code: "90"
+    name: { en: "90 Commit", zh: "90 商务确认" }
+    probability: 0.90
+    max_days: 60
+    gate:
+      - { field: test_result, equals: PASS }
+      - { field: payment_terms }
+      - { field: quote_ref }
+      - { field: value_amount }
+  - code: "100"
+    name: { en: "100 Won", zh: "100 成交" }
+    probability: 1.0
+    max_days: null
+    gate:
+      - { erp_orders: 1 }
+
+# Reasons required when a project is closed as lost.
+lost_reasons: [PRICE, LEAD_TIME, QUALITY, COMPETITOR, NO_BUDGET, PROJECT_CANCELLED, NO_RESPONSE, OTHER]
+churn_reasons: [PRICE, QUALITY, SERVICE, COMPETITOR, CUSTOMER_CLOSED, OTHER]
+
+# Customer status is COMPUTED from projects and ERP orders, never typed:
+#   SUSPECT    no owner yet (public pool)
+#   POTENTIAL  has an owner, no open project
+#   APPROACH   has an open project at one of approach_stages
+#   ACTIVE     has a project at one of active_stages, or an ERP order within active_order_months
+#   CHURNED    marked churned with a reason
+customer_status:
+  approach_stages: ["START", "30", "60"]
+  active_stages: ["90", "100"]
+  active_order_months: 12
+
+# Performance is measured in three streams, set automatically when a project is created:
+#   A  current business: project at an ACTIVE customer that repeats existing business
+#   B  new project at an ACTIVE customer (account expansion)
+#   C  project at a customer that is not ACTIVE yet (new customer)
+performance:
+  score_weights: { A: 0.5, B: 0.25, C: 0.25 }
+  min_open_c_projects: 5        # each rep should keep at least this many open new-customer projects
+  no_new_project_alert_days: 30 # flag reps with no new B or C project in this many days
+
+# Activity types reps can log.
+activity_types: [VISIT, CALL, MEETING, EMAIL, SAMPLE, NOTE]

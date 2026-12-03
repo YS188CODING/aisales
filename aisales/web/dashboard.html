@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await shell("dashboard", "dashboard");
+  const d = await api("GET", "/api/dashboard");
+  const cur = d.currency;
+  const S = ["A", "B", "C"];
+  const tot = (k) => S.reduce((a, s) => a + (d.totals[s][k] || 0), 0);
+  const maxF = Math.max(...d.funnel.map(f => f.count), 1);
+  const zh = App.lang === "zh";
+  $("#m").innerHTML = `
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><div class="v">${money(tot("revenue"), cur)}</div><div class="l">${t("revenue")} ${d.year}</div></div>
+      <div class="kpi"><div class="v">${money(tot("le"), cur)}</div><div class="l">${t("le")}</div></div>
+      <div class="kpi"><div class="v">${money(tot("target"), cur)}</div><div class="l">${t("target")}</div></div>
+      <div class="kpi"><div class="v">${pct(d.win_rate)}</div><div class="l">${t("win_rate")} · ${d.open_projects} ${t("OPEN")}</div></div>
+    </div>
+    <div class="card"><h2>${zh ? "三类业绩：现有业务 / 新项目 / 新客户" : "Three streams: current business / new projects / new customers"}</h2>
+      <table><tr><th></th><th class="num">${t("revenue")}</th><th class="num">${t("weighted")}</th><th class="num">${t("le")}</th><th class="num">${t("target")}</th><th class="num">%</th></tr>
+      ${S.map(s => { const x = d.totals[s]; return `<tr><td><span class="tag ${s}">${t(s)}</span></td>
+        <td class="num">${money(x.revenue, cur)}</td><td class="num">${money(x.weighted, cur)}</td><td class="num">${money(x.le, cur)}</td>
+        <td class="num">${money(x.target, cur)}</td><td class="num">${x.target ? pct(x.le / x.target) : "—"}</td></tr>`; }).join("")}
+      </table></div>
+    <div class="card"><h2>${zh ? "销售排名（三类加权得分）" : "Rep ranking (balanced three-stream score)"}</h2>
+      ${d.reps.map(r => `<div style="margin-bottom:14px">
+        <div class="row"><b class="grow">${esc(r.name)}</b><span class="muted">${esc(r.team || "")}</span><b>${r.score}</b></div>
+        ${S.map(s => { const x = r.streams[s]; const a = x.achievement ?? 0; return `<div class="row" style="gap:6px;margin-top:4px">
+          <span class="tag ${s}" style="width:22px;text-align:center">${s}</span>
+          <div class="bar grow"><span style="width:${Math.min(a, 1) * 100}%;background:var(--${s.toLowerCase()})"></span></div>
+          <span class="muted" style="width:150px;text-align:right">${money(x.le, cur)} / ${money(x.target, cur)}</span></div>`; }).join("")}
+      </div>`).join("")}
+      <p class="muted">${zh
+        ? `得分 = Σ 权重 × min(最新预估 ÷ 目标, 150%) × 100；权重 A ${d.weights.A} / B ${d.weights.B} / C ${d.weights.C}。最新预估 = 今年 ERP 已实现收入 + 今年预计成交项目的加权金额。`
+        : `Score = Σ weight × min(latest estimate ÷ target, 150%) × 100, weights A ${d.weights.A} / B ${d.weights.B} / C ${d.weights.C}. Latest estimate = ERP revenue this year + weighted value of projects expected to close this year.`}</p>
+    </div>
+    <div class="card"><h2>${t("funnel")}</h2><div class="funnel">
+      ${d.funnel.map(f => `<div class="f" style="width:${30 + 70 * f.count / maxF}%">${esc(zh && f.name_zh ? f.name_zh : f.name)} · ${f.count} · ${money(f.value, cur)}</div>`).join("")}
+    </div><p class="muted">${zh ? "阶段概率" : "Stage probability"}: ${d.funnel.map(f => `${f.stage} ${pct(f.probability)}`).join(" · ")}</p></div>
+    <div class="card"><h2>${t("lost_reasons")}</h2>${Object.keys(d.lost_by_reason).length
+      ? Object.entries(d.lost_by_reason).map(([k, n]) => `<span class="tag bad">${esc(k)} ${n}</span>`).join(" ") : `<span class="muted">—</span>`}</div>`;
+})();
+</script>
+</body></html>
