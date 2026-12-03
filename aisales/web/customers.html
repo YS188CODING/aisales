@@ -1,0 +1,111 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>客户 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "My customers" : "我的客户", { active: "customers" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const isBoss = App.me.role !== "SALES";
+  let bucket = qs("bucket") || "POTENTIAL", q = "", scope = "me";
+  const users = isBoss ? await api("GET", "/api/users") : [];
+
+  // at most 3 buttons per card (PROCESS R4), matching AICRM's customer page
+  const ACTIONS = {
+    SUSPECT: [["claim", "ghost"], ...(isBoss ? [["assign", "ghost"]] : []), ["invalid", "red"]],
+    POTENTIAL: [["to_lead", ""], ["add_visit", "ghost"], ["invalid", "red"]],
+    APPROACH: [["see_leads", ""], ["add_visit", "ghost"]],
+    ACTIVE: [["new_lead_here", ""], ["add_visit", "ghost"], ["churn", "red"]],
+    CHURNED: [["reopen", "ghost"]],
+    INVALID: [["reopen", "ghost"]],
+  };
+  const label = (a) => a === "new_lead_here" ? L("新商机", "New lead") : t(a);
+  const EMPTY = {
+    SUSPECT: L("公海是空的。展会、官网、市场部的线索放这里，谁有空谁认领。", "The pool is empty. Put trade-show, website and marketing leads here for anyone to claim."),
+    POTENTIAL: L("还没有潜在客户。点「＋ 新建潜在」，或去公海认领一家。", "No potential customers. Tap \"+ Potential\" or claim one from the pool."),
+    APPROACH: L("还没有在谈的客户。在「潜在」里点「转接触」建第一条商机。", "Nobody in approach yet. In Potential, tap \"Start lead\"."),
+    ACTIVE: L("还没有交易客户。商机推进到 90 订单，客户会自动进这里。", "No trading customers yet. A lead that reaches 90 moves its customer here."),
+    CHURNED: L("没有流失客户。", "No churned customers."), INVALID: L("没有标为无效的客户。", "No invalid customers."),
+  };
+
+  async function draw() {
+    const d = await api("GET", `/api/customers?bucket=${bucket}&scope=${scope}&q=${encodeURIComponent(q)}`);
+    const total = ["SUSPECT", "POTENTIAL", "APPROACH", "ACTIVE", "CHURNED"].reduce((a, b) => a + d.counts[b], 0);
+    setSub(L(`${total - d.counts.SUSPECT} 家 · ${d.counts.SUSPECT} 家待认领`, `${total - d.counts.SUSPECT} customers · ${d.counts.SUSPECT} in pool`));
+    const colors = ["#a7b3c9", "#7f93bd", "#4a67b0", "#2f8f3f", "#9aa1ad"];
+    $("#m").innerHTML = `
+      ${isBoss ? `<div class="tabs" style="margin-bottom:10px"><button data-s="me" class="${scope === "me" ? "on" : ""}">${t("me_scope")}</button><button data-s="team" class="${scope === "team" ? "on" : ""}">${t("team")}</button></div>` : ""}
+      <div class="card"><div class="head"><h2>${L("客户漏斗", "Customer funnel")}</h2><span class="muted small">${total} ${L("家", "")}</span></div>
+        <div class="funnel cfunnel">${App.cfg.buckets.map((b, i) => `<button class="bar" data-b="${b.code}" style="width:${100 - i * 9}%;background:${colors[i]}">${esc(b.name)} ${d.counts[b.code]}</button>`).join("")}</div>
+      </div>
+      <div class="card row"><b>${t("new_customer")}</b><button class="ghost sm grow" id="np">${t("new_pool")}</button><button class="sm grow" id="nt">${t("new_potential")}</button></div>
+      <input id="q" type="search" placeholder="${L("搜客户名或编号", "Search name or code")}" value="${esc(q)}" style="margin-bottom:10px">
+      <div class="tabs" style="margin-bottom:12px">${[...App.cfg.buckets.map((b) => [b.code, b.name]), ["INVALID", d.labels.INVALID]].map(([c, n]) =>
+        `<button data-b="${c}" class="${c === bucket ? "on" : ""}">${esc(n)} ${d.counts[c]}</button>`).join("")}</div>
+      <div id="list">${d.items.length ? d.items.map((c) => `
+        <div class="lc" style="border-color:${colors[App.cfg.buckets.findIndex((b) => b.code === c.bucket)] || "#9aa1ad"}">
+          <a class="t" href="/customer.html?id=${c.id}" style="color:inherit"><b>${esc(c.name)}</b><span class="muted small">${esc(c.code || "")}</span></a>
+          <div class="kv" style="margin:6px 0">
+            <div><span>${t("owner")}</span><b>${esc(c.owner || L("未指派", "none"))}</b></div>
+            <div><span>${L("国家 / 行业", "Country / industry")}</span><b>${esc(c.country || DASH)} · ${esc(c.industry || DASH)}</b></div>
+            <div><span>${L("商机", "Leads")}</span><b>${c.leads} ${c.top_stage ? badge(c.top_stage) : ""}</b></div>
+          </div>
+          ${c.missing.length && ["SUSPECT", "POTENTIAL", "APPROACH"].includes(c.bucket) ? `<div class="small miss">${L("还缺：", "Missing: ")}${c.missing.map(esc).join(" · ")}</div>` : ""}
+          ${c.exit_reason ? `<div class="small muted">${t("reason")}：${esc(c.exit_reason)}</div>` : ""}
+          <div class="row" style="margin-top:8px">${ACTIONS[c.bucket].map(([a, cls]) => `<button class="sm ${cls}" data-a="${a}" data-id="${c.id}">${label(a)}</button>`).join("")}
+            <span class="grow"></span><span class="muted small">${c.last_visit ? L("上次拜访 ", "last visit ") + fmtDate(c.last_visit) : ""}</span></div>
+        </div>`).join("") : `<div class="empty">${EMPTY[bucket]}</div>`}</div>
+      <p class="foot-note">${L("状态由系统按商机自动计算：有商机在 START/30/60 = 接触谈判，到 90/100 = 交易", "Status is computed from leads: START/30/60 = approach, 90/100 = active")}</p>`;
+
+    document.querySelectorAll("[data-b]").forEach((b) => b.onclick = () => { bucket = b.dataset.b; draw(); });
+    document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => { scope = b.dataset.s; draw(); });
+    $("#q").onchange = (e) => { q = e.target.value; draw(); };
+    $("#np").onclick = () => newCustomer(true);
+    $("#nt").onclick = () => newCustomer(false);
+    document.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => act(b.dataset.a, +b.dataset.id));
+  }
+
+  async function act(a, id) {
+    try {
+      if (a === "claim") { await api("POST", `/api/customers/${id}/claim`); toast(L("已认领，进入「潜在」", "Claimed")); }
+      else if (a === "assign") {
+        const sh = sheet(`<h2>${t("assign")}</h2><select id="u">${users.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(u.team || "")}</option>`).join("")}</select>
+          <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+        sh.el.querySelector("#ok").onclick = async () => { await api("POST", `/api/customers/${id}/assign`, { owner_id: +sh.el.querySelector("#u").value }); sh.close(); draw(); };
+        return;
+      }
+      else if (a === "invalid") { const r = await askReason(L("标为无效", "Mark invalid"), App.cfg.invalid_reasons); if (!r) return; await api("POST", `/api/customers/${id}/invalid`, r); }
+      else if (a === "churn") { const r = await askReason(L("登记流失", "Mark churned"), App.cfg.churn_reasons); if (!r) return; await api("POST", `/api/customers/${id}/churn`, r); }
+      else if (a === "reopen") { await api("POST", `/api/customers/${id}/reopen`); }
+      else if (a === "to_lead" || a === "new_lead_here") { return newLeadSheet(id); }
+      else if (a === "add_visit") { return planSheet(id); }
+      else if (a === "see_leads") { location.href = "/customer.html?id=" + id; return; }
+      draw();
+    } catch (e) { toast(e.message); }
+  }
+
+  function newCustomer(toPool) {
+    const sh = sheet(`<h2>${toPool ? L("新建公海客户", "New pool customer") : L("新建潜在客户", "New potential customer")}</h2>
+      <p class="muted small">${toPool ? L("进公海，谁有空谁认领。", "Goes to the pool; anyone can claim it.") : L("直接归你。先把知道的填上，缺的以后补。", "Yours from now. Fill what you know; add the rest later.")}</p>
+      <label>${L("客户名称 *", "Customer name *")}</label><input id="n" autocomplete="organization">
+      <div class="grid2"><div><label>${L("国家", "Country")}</label><select id="co">${App.cfg.countries.map((c) => `<option>${c}</option>`).join("")}</select></div>
+        <div><label>${L("行业", "Industry")}</label><input id="in"></div>
+        <div><label>${t("contact")}</label><input id="cn"></div><div><label>${L("电话", "Phone")}</label><input id="ph" type="tel"></div></div>
+      <label>${L("客户需求（要什么产品）", "What do they need")}</label><textarea id="nd"></textarea>
+      <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+    sh.el.querySelector("#ok").onclick = async () => {
+      const v = (k) => sh.el.querySelector(k).value;
+      if (!v("#n").trim()) { toast(L("客户名称必填", "Name is required")); return; }
+      try {
+        await api("POST", "/api/customers", { name: v("#n"), country: v("#co"), industry: v("#in"), contact_name: v("#cn"),
+          contact_phone: v("#ph"), need: v("#nd"), to_pool: toPool });
+        sh.close(); bucket = toPool ? "SUSPECT" : "POTENTIAL"; toast(L("已入库", "Saved")); draw();
+      } catch (e) { toast(e.message); if (e.data && e.data.id) location.href = "/customer.html?id=" + e.data.id; }
+    };
+  }
+  draw();
+})();
+</script>
+</body></html>

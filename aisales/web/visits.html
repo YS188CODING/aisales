@@ -1,0 +1,147 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>拜访 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "My visits" : "我的拜访", { active: "visits" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const isBoss = App.me.role !== "SALES";
+  const iso = (d) => d.toISOString().slice(0, 10);
+  let week = qs("week") || iso(new Date()), filter = "ALL", scope = "me", W = null;
+  const STATE = { PLANNED: [L("待拜访", "Planned"), "#8e95a3"], CHECKED_IN: [L("已打卡", "Checked in"), "#1d6fd0"], RECORDED: [L("已记录", "Recorded"), "#237a35"] };
+  const supName = (c) => (App.cfg.support_types.find((s) => s.code === c) || {}).name || c;
+  if (qs("plan")) planSheet(qs("plan"), () => draw());
+
+  async function draw() {
+    W = await api("GET", `/api/visits?week=${week}&scope=${scope}`);
+    const s = W.stats;
+    setSub(`${W.start.slice(5)} ~ ${W.end.slice(5)}`);
+    const rows = W.visits.filter((v) => filter === "ALL" || (v.lead ? v.lead.stage : "—") === filter);
+    $("#m").innerHTML = `
+      <div class="row" style="margin-bottom:10px">
+        <button class="sm ghost" id="pw" aria-label="${L("上一周", "Previous week")}">‹</button>
+        <button class="sm ghost" id="tw">${L("本周", "This week")}</button>
+        <button class="sm ghost" id="nw" aria-label="${L("下一周", "Next week")}">›</button>
+        ${isBoss ? `<select id="sc" style="width:auto"><option value="me">${t("me_scope")}</option><option value="team" ${scope === "team" ? "selected" : ""}>${t("team")}</option></select>` : ""}
+        <span class="grow"></span><button class="sm" id="ap">${t("add_plan")}</button>
+      </div>
+      <div class="card row small" style="gap:14px">
+        <span>${L("拜访", "Visits")} <b>${s.plans}</b></span><span>${L("客户", "Customers")} <b>${s.customers}</b></span>
+        <span>${L("记录", "Records")} <b>${s.records}</b></span><span>${L("打卡", "Check-ins")} <b>${s.checkins}</b></span>
+        ${App.cfg.stages.map((x) => s.by_stage[x.code] ? `<span style="color:${x.color}">${x.code} <b>${s.by_stage[x.code]}</b></span>` : "").join("")}
+      </div>
+      <div class="tabs" style="margin-bottom:10px">${["ALL", ...App.cfg.stages.map((x) => x.code)].map((c) => `<button data-fl="${c}" class="${c === filter ? "on" : ""}">${c === "ALL" ? t("all") : c} ${c === "ALL" ? s.plans : (s.by_stage[c] || 0)}</button>`).join("")}</div>
+      <div class="card" style="padding:0 6px">
+        <div class="row" style="padding:12px 8px"><b class="grow">${L("拜访计划 / 拜访记录", "Plan / record")}</b><span class="muted small">${s.plans} · ${s.records} ${L("记录", "records")}</span></div>
+        <div class="vrow muted small" style="border:0"><div>${t("plan")}</div><div>${t("record")}</div></div>
+        ${rows.length ? rows.map((v) => `<div class="vrow">
+          <div>
+            <div class="small"><b>${esc(v.plan_time || "")} ${esc(v.plan_date.slice(5))}</b> <span class="badge" style="background:${STATE[v.state][1]}">${STATE[v.state][0]}</span>${isBoss && scope === "team" ? ` <span class="muted">${esc(v.owner)}</span>` : ""}</div>
+            <a href="/customer.html?id=${v.customer_id}" style="color:inherit"><b style="font-size:16px">${esc(v.customer)}</b></a> ${v.lead ? badge(v.lead.stage) : ""}
+            ${v.lead ? `<div class="small"><a href="/lead.html?id=${v.lead.id}">${esc(v.lead.name)}</a></div>` : ""}
+            <div class="small">${esc(v.purpose || "")}</div>
+            ${v.previous ? `<div class="prev">${L("上次", "Last")} ${esc(v.previous.date.slice(5))} ${L("的下一步", "next step")}：${esc(v.previous.what)}${v.previous.done ? L("（已完成）", " (done)") : ""}</div>` : ""}
+            ${v.checkin_at ? `<div class="small ${v.checkin_within === false ? "late" : "muted"}">✓ ${esc(localTime(v.checkin_at))}${v.checkin_distance_m != null ? ` · ${v.checkin_distance_m}m` : ""}</div>` : ""}
+            <div class="row" style="margin-top:6px">
+              ${!v.recorded_at ? `<button class="sm ghost" data-ed="${v.id}">${t("edit_plan")}</button><button class="sm red" data-del="${v.id}">${t("del_plan")}</button>` : ""}
+              ${!v.checkin_at && !v.recorded_at ? `<button class="sm green" data-ci="${v.id}">${t("checkin")}</button>` : ""}
+              <button class="sm" data-rec="${v.id}">${v.recorded_at ? L("改记录", "Edit record") : t("write_record")}</button>
+            </div>
+          </div>
+          <div>${v.recorded_at ? `
+            ${v.cust_commit || v.our_commit ? `<div class="note"><i>${t("consensus")}</i>${esc([v.cust_commit, v.our_commit].filter(Boolean).join("；"))}</div>` : ""}
+            ${v.next_what ? `<div class="note next"><i>${t("next_step")} ${esc(v.next_date || "")} ${esc(v.next_who || "")}</i>${esc(v.next_what)}</div>` : ""}
+            ${v.support_type ? `<div class="note sup"><i>${t("support")} · ${esc(supName(v.support_type))} ${esc(v.support_who || "")}</i>${esc(v.support_what || "")}</div>` : ""}`
+            : `<div class="muted small">${L("拜访完点「写记录」：共识、下一步、需要谁支持。", "After the visit tap \"Write record\": consensus, next step, support needed.")}</div>`}</div>
+        </div>`).join("") : `<div class="empty">${L("这周还没有拜访计划。点「＋ 添加计划」，从潜在客户里挑一家去见。", "No visits this week. Tap \"+ Add plan\" and pick a customer to meet.")}</div>`}
+      </div>`;
+
+    const shift = (n) => { const d = new Date(W.start); d.setDate(d.getDate() + n); week = iso(d); draw(); };
+    $("#pw").onclick = () => shift(-7); $("#nw").onclick = () => shift(7); $("#tw").onclick = () => { week = iso(new Date()); draw(); };
+    $("#ap").onclick = () => planSheet(null, draw);
+    $("#sc") && ($("#sc").onchange = (e) => { scope = e.target.value; draw(); });
+    document.querySelectorAll("[data-fl]").forEach((b) => b.onclick = () => { filter = b.dataset.fl; draw(); });
+    document.querySelectorAll("[data-ci]").forEach((b) => b.onclick = () => checkIn(+b.dataset.ci));
+    document.querySelectorAll("[data-rec]").forEach((b) => b.onclick = () => recordSheet(W.visits.find((v) => v.id == b.dataset.rec)));
+    document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (confirm(L("删掉这条计划？", "Delete this plan?"))) { await api("DELETE", "/api/visits/" + b.dataset.del); draw(); } });
+    document.querySelectorAll("[data-ed]").forEach((b) => b.onclick = () => editPlan(W.visits.find((v) => v.id == b.dataset.ed)));
+  }
+
+  function checkIn(vid) {
+    const send = async (pos) => {
+      try {
+        const r = await api("POST", `/api/visits/${vid}/checkin`, pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {});
+        toast(r.warning || (r.distance_m != null ? L(`已打卡，距离 ${r.distance_m} 米`, `Checked in, ${r.distance_m} m away`) : L("已打卡（没拿到定位）", "Checked in (no location)")));
+        draw();
+      } catch (e) { toast(e.message); }
+    };
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(send, () => send(null), { timeout: 8000 });
+    else send(null);
+  }
+
+  function editPlan(v) {
+    const sh = sheet(`<h2>${t("edit_plan")} · ${esc(v.customer)}</h2>
+      <div class="grid2"><div><label>${L("日期", "Date")}</label><input id="dt" type="date" value="${v.plan_date}"></div><div><label>${L("时间", "Time")}</label><input id="tm" type="time" value="${esc(v.plan_time || "")}"></div></div>
+      <label>${L("这次要达成什么", "Goal")}</label><textarea id="p">${esc(v.purpose || "")}</textarea>
+      <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("save")}</button></div>`);
+    sh.el.querySelector("#ok").onclick = async () => {
+      await api("PATCH", "/api/visits/" + v.id, { plan_date: sh.el.querySelector("#dt").value, plan_time: sh.el.querySelector("#tm").value, purpose: sh.el.querySelector("#p").value });
+      sh.close(); draw();
+    };
+  }
+
+  function recordSheet(v) {
+    const ta = (id, ph, val) => `<div style="position:relative"><textarea id="${id}" placeholder="${esc(ph)}" style="min-height:64px">${esc(val || "")}</textarea></div>`;
+    const sh = sheet(`<h2>${L("拜访记录", "Visit record")} · ${esc(v.customer)}</h2>
+      <div class="sect" style="background:#f6f8fd"><h3>✨ ${L("先说一遍，AI 帮你填（可跳过）", "Say it once, AI fills the form (optional)")}</h3>
+        <textarea id="raw" placeholder="${L("随口说：见了采购王经理，样品测试通过，年用量 20 万卷，要 45 天账期，下周三前我们出正式报价…", "e.g. met the buyer, test passed, 200k rolls a year, wants 45-day terms, we send the quote by next Wednesday…")}"></textarea>
+        <div class="row" style="margin-top:6px"><button class="sm ghost" id="vb">${t("voice")}</button><button class="sm" id="ai">${L("AI 整理", "Fill with AI")}</button><span class="muted small" id="aim"></span></div></div>
+      <div class="sect"><h3><span class="tag">A</span>${L("基本信息更新", "What changed")}</h3>
+        <label>${L("公司层面变化（产线、扩产、订单、行业动向）", "Company: lines, expansion, orders, industry")}</label>${ta("company_update", "", v.company_update)}
+        <label>${L("B · 决策人 / 支持者 / 反对者 + 采购、工程变化", "B · Decision maker / supporter / opponent")}</label>${ta("people_update", "", v.people_update)}
+        <label>${L("C · 价格及付款方式变化", "C · Price and payment changes")}</label>${ta("price_update", "", v.price_update)}</div>
+      <div class="sect"><h3><span class="tag">${t("consensus")}</span>${L("本次达成", "Agreed this time")}</h3>
+        <label>${L("客户承诺", "Customer promised")}</label>${ta("cust_commit", L("例：本周五前给 3 卷试样上机，下周一给结果", "e.g. runs 3 trial rolls by Friday"), v.cust_commit)}
+        <label>${L("我们承诺", "We promised")}</label>${ta("our_commit", L("例：周三前出 45 天账期的正式报价", "e.g. formal quote by Wednesday"), v.our_commit)}</div>
+      <div class="sect"><h3><span class="tag">${t("next_step")}</span>${L("执行方案", "Who does what by when")}</h3>
+        <div class="grid3"><input id="next_dept" placeholder="${L("部门", "Dept")}" value="${esc(v.next_dept || "")}"><input id="next_who" placeholder="${L("人", "Who")}" value="${esc(v.next_who || "")}"><input id="next_date" type="date" value="${esc(v.next_date || "")}"></div>
+        <label>${L("要做什么（交付物写清楚）", "What exactly (the deliverable)")}</label>${ta("next_what", "", v.next_what)}</div>
+      <div class="sect"><h3><span class="tag">${t("support")}</span>${L("需要谁配合", "Who must help")}</h3>
+        <div class="grid2"><select id="support_type"><option value="">${L("不需要", "None")}</option>${App.cfg.support_types.map((s) => `<option value="${s.code}" ${s.code === v.support_type ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+          <input id="support_who" placeholder="${L("找谁", "Who")}" value="${esc(v.support_who || "")}"></div>
+        <label>${L("需要什么", "What is needed")}</label>${ta("support_what", "", v.support_what)}</div>
+      <div id="sug"></div>
+      <div class="grid2" style="margin-top:4px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+    const E = (id) => sh.el.querySelector("#" + id);
+    voiceButton(E("vb"), E("raw"));
+    let draftId = null, sug = {};
+    E("ai").onclick = async () => {
+      E("aim").textContent = "…";
+      try {
+        const r = await api("POST", "/api/ai/visit-note", { text: E("raw").value });
+        draftId = r.draft_id;
+        Object.entries(r.record).forEach(([k, val]) => { if (val && E(k) && !E(k).value) E(k).value = val; });
+        E("aim").textContent = r.mode === "ai" ? L("AI 已填草稿，核对后提交", "AI draft filled; check before submitting") : L("没接大模型，这次按规则整理，核对一下", "No AI key: filled by simple rules, please check");
+        sug = r.lead_fields || {};
+        if (v.lead && Object.keys(sug).length) {
+          E("sug").innerHTML = `<div class="sect"><h3>${L("可写进商机的字段（勾选才写）", "Fields for the lead (tick to save)")}</h3>${Object.entries(sug).map(([k, val]) => `
+            <label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink)"><input type="checkbox" data-sug="${k}" style="width:auto;margin-top:4px">
+            <span><b>${esc(App.cfg.field_labels[k] || k)}</b>：${esc(val)}<br><span class="muted small">${L("原话", "From")}：「${esc((r.evidence || {})[k] || "")}」</span></span></label>`).join("")}</div>`;
+        }
+      } catch (e) { E("aim").textContent = e.message; }
+    };
+    E("ok").onclick = async () => {
+      const body = { ai_draft_id: draftId, lead_fields: {} };
+      ["company_update", "people_update", "price_update", "cust_commit", "our_commit", "next_dept", "next_who", "next_date", "next_what", "support_type", "support_who", "support_what"]
+        .forEach((k) => body[k] = E(k).value || null);
+      sh.el.querySelectorAll("[data-sug]:checked").forEach((c) => body.lead_fields[c.dataset.sug] = sug[c.dataset.sug]);
+      try { await api("POST", `/api/visits/${v.id}/record`, body); sh.close(); toast(L("记录已保存", "Record saved")); draw(); } catch (e) { toast(e.message); }
+    };
+  }
+  draw();
+})();
+</script>
+</body></html>

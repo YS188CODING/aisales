@@ -1,0 +1,9 @@
+{
+  "name": "AISales",
+  "short_name": "AISales",
+  "start_url": "/board.html",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#0b2a8a",
+  "icons": [{ "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

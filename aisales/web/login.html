@@ -1,54 +1,50 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Log in</title><link rel="stylesheet" href="/static/style.css"></head>
-<body style="padding:0">
-<main style="max-width:380px;margin-top:10vh">
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>登录 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css"></head>
+<body style="padding-bottom:0">
+<header class="top"><div class="row1"><h1 id="company">AISales</h1></div><div class="sub">B2B 销售前线工具 · Frontline sales CRM</div></header>
+<main style="max-width:420px">
   <div class="card">
-    <h2 id="company" style="font-size:19px">AISales</h2>
-    <p class="muted">AI-assisted B2B sales CRM</p>
     <form id="f">
-      <label>Email</label><input name="email" type="email" autocomplete="username" required>
-      <label>Password</label><input name="password" type="password" autocomplete="current-password" required>
-      <p id="err" style="color:var(--bad);min-height:1em"></p>
-      <button style="width:100%">Log in</button>
+      <label for="e">邮箱 Email</label><input id="e" name="email" type="email" autocomplete="username" required>
+      <label for="p">密码 Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
+      <p id="err" role="alert" style="color:var(--bad);min-height:1em"></p>
+      <button class="full">登录 Log in</button>
     </form>
   </div>
   <div class="card" id="demo" hidden>
-    <h2>Demo accounts</h2>
-    <p class="muted">Password for all: <b>demo1234</b>. Tap one to fill it in.</p>
-    <div class="list" id="demoList"></div>
+    <div class="head"><h2>演示账号 Demo accounts</h2></div>
+    <p class="muted small" style="margin-top:0">密码都是 <b>demo1234</b>，点一下自动填好。All passwords: demo1234.</p>
+    <div id="demoList"></div>
   </div>
 </main>
 <script>
 const DEMO = [
-  ["anna@demo.com", "Anna Chen", "Sales rep. Strong current business, few new customers"],
-  ["ben@demo.com", "Ben Park", "Sales rep. Hunter: many new customers, little revenue yet"],
-  ["carlos@demo.com", "Carlos Silva", "Sales rep. Balanced, but some deals are stuck"],
-  ["daniel@demo.com", "Daniel Wu", "Manager of team East (Anna, Ben)"],
-  ["grace@demo.com", "Grace Lee", "Sales director / admin: sees everything, imports ERP data"],
+  ["lin@demo.com", "林晓 Lin Xiao", "销售 · 华东。老客户做得好，新客户偏少"],
+  ["zhou@demo.com", "周磊 Zhou Lei", "销售 · 华东。猎手型：新客户多，还没成交"],
+  ["nguyen@demo.com", "阮文海 Nguyen", "销售 · 东南亚。有商机卡住超期"],
+  ["chen@demo.com", "陈主管 Chen", "主管 · 华东团队（林晓、周磊）"],
+  ["admin@demo.com", "王总 Wang", "销售总监 / 管理员：看全部，导入 ERP"],
 ];
-fetch("/api/login-info").then(r => r.json()).then(info => {
+fetch("/api/login-info").then((r) => r.json()).then((info) => {
   document.getElementById("company").textContent = info.company;
-  if (info.demo) {
-    document.getElementById("demo").hidden = false;
-    document.getElementById("demoList").innerHTML = DEMO.map(([e, n, d]) =>
-      `<a class="item" href="#" data-e="${e}"><b>${n}</b> <span class="muted">${e}</span><br><span class="muted">${d}</span></a>`).join("");
-    document.querySelectorAll("[data-e]").forEach(a => a.onclick = (ev) => {
-      ev.preventDefault();
-      document.querySelector("[name=email]").value = a.dataset.e;
-      document.querySelector("[name=password]").value = "demo1234";
-    });
-  }
+  if (!info.demo) return;
+  document.getElementById("demo").hidden = false;
+  document.getElementById("demoList").innerHTML = DEMO.map(([e, n, d]) =>
+    `<a href="#" data-e="${e}" style="display:block;padding:9px 0;border-top:1px solid var(--line);color:inherit"><b>${n}</b> <span class="muted small">${e}</span><br><span class="muted small">${d}</span></a>`).join("");
+  document.querySelectorAll("[data-e]").forEach((a) => a.onclick = (ev) => {
+    ev.preventDefault(); document.getElementById("e").value = a.dataset.e; document.getElementById("p").value = "demo1234";
+  });
 });
 document.getElementById("f").onsubmit = async (e) => {
   e.preventDefault();
   const r = await fetch("/auth/login", { method: "POST", body: new FormData(e.target) });
   if (r.ok) {
     const next = new URLSearchParams(location.search).get("next");
-    location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/today.html";
-  } else {
-    document.getElementById("err").textContent = (await r.json()).detail;
-  }
+    location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/board.html";
+  } else document.getElementById("err").textContent = (await r.json()).detail;
 };
 </script>
 </body></html>

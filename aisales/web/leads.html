@@ -1,0 +1,70 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>商机 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "My leads" : "我的商机", { active: "leads" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const isBoss = App.me.role !== "SALES";
+  const users = isBoss ? await api("GET", "/api/users") : [];
+  let stage = qs("stage") || "START", bu = "", owner = "", scope = "me";
+  if (qs("new")) newLeadSheet(qs("customer"));
+
+  async function draw() {
+    const p = new URLSearchParams({ stage, scope }); if (bu) p.set("bu", bu); if (owner) p.set("owner_id", owner);
+    const d = await api("GET", "/api/leads?" + p);
+    const k = d.kpi;
+    setSub(L(`${k.leads} 个 · ${k.customers} 客户`, `${k.leads} leads · ${k.customers} customers`));
+    const max = Math.max(1, d.funnel[0].count), maxA = Math.max(1, d.funnel[0].amount);
+    const chips = [...App.cfg.stages.map((s) => [s.code, s.code, s.color]), ["LOST", "CLOSE", "var(--s-LOST)"]];
+    $("#m").innerHTML = `
+      <button class="full" id="nl" style="margin-bottom:12px;padding:13px">${t("new_lead")}</button>
+      <div class="grid${isBoss ? "3" : "2"}" style="margin-bottom:10px">
+        <select id="bu" aria-label="${t("bu")}"><option value="">${t("bu")}：${t("all")}</option>${App.cfg.business_units.map((b) => `<option value="${b.code}" ${b.code === bu ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
+        ${isBoss ? `<select id="sc"><option value="me" ${scope === "me" ? "selected" : ""}>${t("me_scope")}</option><option value="team" ${scope === "team" ? "selected" : ""}>${t("team")}</option></select>
+        <select id="ow"><option value="">${L("销售", "Rep")}：${t("all")}</option>${users.map((u) => `<option value="${u.id}" ${String(u.id) === owner ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>` : `<span></span>`}
+      </div>
+      <div class="grid4" style="margin-bottom:12px">
+        <div class="kpi"><div class="l">${L("商机 / 客户", "Leads / customers")}</div><div class="v">${k.leads} / ${k.customers}</div><div class="s">${L("在跑商机", "open")}</div></div>
+        <div class="kpi"><div class="l">${L("潜在销售额", "Potential sales")}</div><div class="v">${yuan(k.potential_sales)}</div><div class="s">${L("30 阶段起合计", "stage 30 and up")}</div></div>
+        <div class="kpi"><div class="l">${L("平均商机金额", "Average lead")}</div><div class="v">${yuan(k.avg_amount)}</div><div class="s">${L("单商机均值", "per lead")}</div></div>
+        <div class="kpi"><div class="l">${L("潜在 GAP", "Gap to target")}</div><div class="v" style="color:var(--bad)">${yuan(k.gap)}</div><div class="s">${L("目标差额", "target − sales − potential")}</div></div>
+      </div>
+      <div class="card"><div class="head"><h2>${L("转化漏斗", "Conversion funnel")}</h2><span class="muted small">${L("逐级累计 · 点阶段筛选", "cumulative · tap to filter")}</span></div>
+        <div class="twofun"><div class="muted small" style="text-align:center">${L("商机数", "Leads")}</div><div class="muted small" style="text-align:center">${L("金额 · 逐级累计", "Amount · cumulative")}</div></div>
+        <div class="twofun">
+          <div class="funnel">${d.funnel.map((f) => `<button class="bar" data-st="${f.stage}" style="width:${Math.max(28, f.count / max * 100)}%;background:${stageColor(f.stage)}"><span>${f.stage}</span><span>${f.count}</span></button>`).join("")}</div>
+          <div class="funnel r">${d.funnel.map((f) => `<button class="bar" data-st="${f.stage}" style="width:${Math.max(28, f.amount / maxA * 100)}%;background:${stageColor(f.stage)}"><span></span><span>${yuan(f.amount || null)}</span></button>`).join("")}</div>
+        </div>
+        <div class="grid3" style="margin-top:12px">
+          <div class="kpi" style="text-align:center;border:0;background:#f7f8fb"><div class="l">${t("winrate")}</div><div class="v">${pct(d.rates.winrate)}</div></div>
+          <div class="kpi" style="text-align:center;border:0;background:#f7f8fb"><div class="l">${t("lostrate")}</div><div class="v">${pct(d.rates.lost)}</div></div>
+          <div class="kpi" style="text-align:center;border:0;background:#f7f8fb"><div class="l">${t("d3090")}</div><div class="v">${d.rates.days_30_90 ?? DASH}</div><div class="s">${t("days")}</div></div>
+        </div>
+      </div>
+      <div class="stagegrid" style="margin-bottom:12px">${chips.map(([c, label, color]) => `<button data-st="${c}" class="${c === d.stage ? "on" : ""}" style="color:${color};${c === d.stage ? `background:${color}` : ""}">${label}<span>${d.counts[c]}</span></button>`).join("")}</div>
+      ${d.words.length ? `<div class="card" style="padding:10px 12px"><span class="muted small">${L("详情高频词", "Frequent words")}</span><div class="chips" style="margin-top:4px">${d.words.map((w) => `<span class="chip">${esc(w.kw)}×${w.count}</span>`).join("")}</div></div>` : ""}
+      <div class="row" style="margin:6px 2px 8px"><b class="grow">${d.stage === "LOST" ? L("丢单商机", "Lost leads") : `${d.stage} ${L("阶段商机", "stage leads")}`}</b><span class="muted small">${L(`共 ${d.cards.length} 个 · 按停留时长排`, `${d.cards.length} · longest waiting first`)}</span></div>
+      ${d.cards.length ? d.cards.map((c) => `
+        <a class="lc" href="/lead.html?id=${c.id}" style="border-color:${stageColor(c.stage)}">
+          <div class="t"><b>${esc(c.name)}</b><span class="amt">${yuan(c.amount)}</span></div>
+          <div class="muted small">${esc(c.customer)} · ${esc(c.bu_name)}${c.owner && isBoss ? " · " + esc(c.owner) : ""}</div>
+          <div class="quote">${esc(c.detail)}</div>
+          <div class="row small">${badge(c.stage)}${c.country ? `<span class="muted">${esc(c.country)}</span>` : ""}${c.keywords.map((w) => `<span class="chip">${esc(w)}</span>`).join("")}</div>
+          <div class="foot"><span>${c.status === "LOST" ? `${t("reason")}：${esc(c.lost_reason)}` : `${t("next_step")}：${esc(c.next_step)}`}</span>
+            <span><span class="${c.stuck ? "late" : ""}">${c.days} ${t("days")}${c.stuck ? " · " + t("stuck") : ""}</span> · ${t("open")}</span></div>
+        </a>`).join("") : `<div class="empty">${d.stage === "START" ? L("这一格还没有商机。点上面「＋ 新建商机」，写一句客户要什么就能建。", "No leads here. Tap \"+ New lead\" and write one sentence about the need.") : L("这一格还没有商机。", "No leads at this stage.")}</div>`}`;
+
+    $("#nl").onclick = () => newLeadSheet();
+    $("#bu").onchange = (e) => { bu = e.target.value; draw(); };
+    $("#sc") && ($("#sc").onchange = (e) => { scope = e.target.value; owner = ""; draw(); });
+    $("#ow") && ($("#ow").onchange = (e) => { owner = e.target.value; draw(); });
+    document.querySelectorAll("[data-st]").forEach((b) => b.onclick = () => { stage = b.dataset.st; draw(); });
+  }
+  draw();
+})();
+</script>
+</body></html>

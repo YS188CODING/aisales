@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>看板 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "My board" : "我的工作看板", { active: "board" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  let scope = "me";
+  const canTeam = App.me.role !== "SALES";
+
+  async function draw() {
+    const d = await api("GET", "/api/board?scope=" + scope);
+    setSub(`${App.me.name} · ${App.me.team || ""} · ${new Date().toISOString().slice(0, 10)}`);
+    const k = d.kpi;
+    const maxC = Math.max(1, ...d.customers.map((x) => x.count)), maxL = Math.max(1, ...d.leads.map((x) => x.count));
+    const B = d.business;
+    $("#m").innerHTML = `
+      ${canTeam ? `<div class="tabs" style="margin-bottom:10px"><button data-s="me" class="${scope === "me" ? "on" : ""}">${t("me_scope")}</button><button data-s="team" class="${scope === "team" ? "on" : ""}">${t("team")}</button></div>` : ""}
+      <div class="grid4" style="margin-bottom:12px">
+        <div class="kpi"><div class="l">${L("MTD 达成率", "MTD vs target")}</div><div class="v">${pct(k.mtd_pct)}</div><div class="s">${yuan(k.mtd)} / ${yuan(k.mtd_target)}</div></div>
+        <div class="kpi"><div class="l">${L("YTD 达成率", "YTD vs target")}</div><div class="v">${pct(k.ytd_pct)}</div><div class="s">${yuan(k.ytd)} / ${yuan(k.ytd_target)}</div></div>
+        <div class="kpi"><div class="l">${L("交易客户", "Trading customers")}</div><div class="v">${k.active_customers}<small> ${L("家", "")}</small></div></div>
+        <div class="kpi"><div class="l">${L("在跑商机", "Open leads")}</div><div class="v">${k.open_leads}<small> ${L("个", "")}</small></div></div>
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("三块业绩", "Three sources of sales")}</h2><span class="muted small">${L("在跑商机", "open leads")}</span></div>
+        <div class="grid3">
+          ${[["CURRENT", L("现有客户·现有项目", "Current customer & project"), "var(--s-90)"],
+             ["NEW_PROJECT", L("新项目", "New projects"), "var(--s-30)"],
+             ["NEW_CUSTOMER", L("新客户商机", "New-customer leads"), "var(--s-START)"]].map(([key, name, c]) => `
+            <div class="kpi" style="border-color:${c}"><div class="l">${name}</div><div class="v">${B[key].count}</div><div class="s">${yuan(B[key].amount)}</div></div>`).join("")}
+        </div>
+        ${B.NEW_CUSTOMER.count === 0 ? `<p class="muted small" style="margin:8px 0 0">${L("还没有新客户商机：去「客户 › 潜在」挑一家转接触。", "No new-customer leads yet: open Customers › Potential and start one.")}</p>` : ""}
+      </div>
+
+      <div class="grid2">
+        <div class="card"><div class="head"><h2>${L("我的客户", "My customers")}</h2></div>
+          <div class="funnel cfunnel">${d.customers.map((x, i) => `<a class="bar" href="/customers.html?bucket=${x.bucket}" style="width:${100 - i * 9}%;background:${["#a7b3c9", "#7f93bd", "#4a67b0", "#2f8f3f", "#9aa1ad"][i]}">${esc(App.cfg.buckets[i].name)} ${x.count}</a>`).join("")}</div>
+        </div>
+        <div class="card"><div class="head"><h2>${L("我的商机", "My leads")}</h2></div>
+          <div class="funnel cfunnel">${d.leads.map((x, i) => `<a class="bar" href="/leads.html?stage=${x.stage}" style="width:${100 - i * 9}%;background:${stageColor(x.stage)}">${esc(x.stage)} ${esc(stageName(x.stage))} ${x.count}</a>`).join("")}</div>
+        </div>
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("今日拜访", "Today's visits")}</h2><a class="small" href="/visits.html">${L("拜访计划 →", "Visit plan →")}</a></div>
+        ${d.plans.length ? d.plans.map((p) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)">
+            <b style="width:48px">${esc(p.time || "")}</b><div class="grow"><b>${esc(p.customer)}</b><div class="muted small">${esc(p.purpose || "")}</div></div>
+            ${badge(p.stage)}<span class="muted small">${{ PLANNED: L("待拜访", "planned"), CHECKED_IN: L("已打卡", "checked in"), RECORDED: L("已记录", "recorded") }[p.state]}</span></div>`).join("")
+          : `<div class="empty">${L("今天没有拜访计划。", "No visits planned today.")} <a href="/visits.html">${L("去排一个 →", "Plan one →")}</a></div>`}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("今日跟进事项", "Follow-ups today")}</h2><span class="muted small">${d.todo.length}</span></div>
+        ${d.todo.length ? d.todo.map((x) => `<div class="todo ${x.kind}"><div class="grow">
+            <b>${x.kind === "collect" ? L(`催收：${esc(x.customer)} 逾期 ${x.days} 天，${yuan(x.amount)}`, `Collect: ${esc(x.customer)} ${x.days} days late, ${yuan(x.amount)}`)
+              : x.kind === "next" ? L(`到期跟进：${esc(x.customer)}`, `Next step due: ${esc(x.customer)}`) + (x.days > 0 ? ` <span class="late">${L("晚", "late")} ${x.days} ${t("days")}</span>` : "")
+              : L(`超期：${esc(x.customer)} 在 ${x.stage} 停了 ${x.days} 天`, `Stuck: ${esc(x.customer)} ${x.days} days at ${x.stage}`)}</b>
+            <span class="muted small">${esc(x.line || "")}</span></div><a class="btn sm ghost" href="${esc(x.href)}">${t("go")}</a></div>`).join("")
+          : `<div class="empty">${L("没有到期事项。花点时间开发一个新客户。", "Nothing due. Spend the time on a new customer.")}</div>`}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("应收", "Receivables")}</h2></div>
+        <div class="row"><div class="grow"><div class="muted small">${L("应收合计", "Total due")}</div><b style="font-size:20px">${yuan(k.receivable)}</b></div>
+          <div><div class="muted small">${L("已逾期", "Overdue")}</div><b style="font-size:20px;color:var(--bad)">${yuan(k.overdue)}</b></div></div>
+      </div>
+      <div class="row" style="justify-content:space-between"><a href="/rank.html">🏆 ${t("rank")} →</a><span class="foot-note">${L("销售额与回款来自 ERP；客户、商机、拜访来自本系统", "Sales and payments from the ERP; customers, leads, visits from AISales")}</span></div>`;
+    document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => { scope = b.dataset.s; draw(); });
+  }
+  draw();
+})();
+</script>
+</body></html>

@@ -1,111 +1,104 @@
 # AISales company settings.
-# Copy this file to config/company.yaml and edit it for your company.
-# Everything company-specific lives here: no code changes needed.
+# Copy to config/company.yaml and edit for your company. No code changes needed.
+#
+# The process below is the frontline method AISales is built on:
+#   Customer pipeline:  公海 SUSPECT → 潜在 POTENTIAL → 接触谈判 APPROACH → 交易 ACTIVE → 流失 CHURNED
+#   Leads cycle (one customer can have many leads):  START → 30 → 60 → 90 → 100
+#   Three exits, each needs a reason:  无效 INVALID (potential customer) · 丢单 LOST (lead) · 流失 CHURNED (customer)
 
 company:
-  name: "Demo Industrial Co."
-  base_currency: "USD"          # all reports are converted to this currency
-  default_language: "en"        # en | zh
-  # Fixed rates keep reports reproducible. 1 unit of currency = rate x base currency.
-  fx_rates:
-    USD: 1.0
-    CNY: 0.14
-    EUR: 1.08
-    THB: 0.028
-    VND: 0.00004
+  name: "示例工业 Demo Industrial"
+  base_currency: "CNY"          # every amount on screen is converted to this
+  default_language: "zh"        # zh | en
+  fx_rates:                     # 1 unit = rate x base currency (fixed, so reports reproduce)
+    CNY: 1.0
+    USD: 7.20
+    EUR: 7.80
+    THB: 0.205
+    VND: 0.00029
 
-# Product lines / business units. A project belongs to exactly one.
+# Business lines. One lead belongs to one line. "letter" goes into the lead code OPP-L-2612-0001.
 business_units:
-  - code: MATERIALS
-    name: { en: "Materials", zh: "材料" }
-  - code: EQUIPMENT
-    name: { en: "Equipment", zh: "设备" }
+  - { code: LABEL, letter: L, name: { zh: "标签", en: "Label" } }
+  - { code: UV,    letter: U, name: { zh: "UV 固化", en: "UV curing" } }
 
-# Where leads come from. Used by gates and reports.
-lead_sources: [EXHIBITION, WEBSITE, REFERRAL, EXISTING_CUSTOMER, COLD_CALL, MARKETING]
+countries: [CN, TH, VN, OVERSEAS]
 
-# Extra project fields specific to your business. They appear on the project
-# page and can be required by stage gates (below) by their key.
-project_fields:
-  - key: application
-    label: { en: "Application / use case", zh: "应用场景" }
-  - key: sample_sent
-    label: { en: "Sample / demo given", zh: "已送样 / 已演示" }
-  - key: delivery_terms
-    label: { en: "Delivery terms", zh: "交付条款" }
+# Lead fields that the stage gates ask for. type: text | number | yesno | choice
+# "yesno": answering No still counts as answered.
+lead_fields:
+  - { key: annual_volume,    type: text,   label: { zh: "年用量", en: "Annual volume" } }
+  - { key: decision_process, type: text,   label: { zh: "决策流程", en: "Decision process" } }
+  - { key: payment_terms,    type: text,   label: { zh: "付款条件", en: "Payment terms" } }
+  - { key: installed_qty,    type: number, label: { zh: "装机量", en: "Installed quantity" } }
+  - { key: drawing,          type: yesno,  label: { zh: "图纸已确认", en: "Drawing confirmed" } }
+  - { key: test_conclusion,  type: choice, options: ["通过 PASS", "有条件通过 CONDITIONAL", "不通过 FAIL"],
+      label: { zh: "测试结论", en: "Test conclusion" } }
+  - { key: logistics,        type: text,   label: { zh: "物流方式", en: "Logistics" } }
+  - { key: invoice_type,     type: choice, options: ["增值税专票 VAT special", "普票 VAT normal", "形式发票 Proforma", "无需 None"],
+      label: { zh: "发票类型", en: "Invoice type" } }
+  - { key: prepayment,       type: text,   label: { zh: "预付款", en: "Prepayment" } }
+  - { key: lead_time,        type: text,   label: { zh: "交期", en: "Lead time" } }
+  - { key: test_report,      type: text,   label: { zh: "测试报告", en: "Test report" } }
+  - { key: is_repurchase,    type: yesno,  label: { zh: "是否复购", en: "Repurchase" } }
+  - { key: consumables_order, type: text,  label: { zh: "耗材订单", en: "Consumables order" } }
 
-# The leads cycle. A project moves one stage at a time; every move must pass
-# the gate of the stage it enters. "probability" weights the forecast.
-# "max_days" is how long a project may sit in the stage before it is flagged.
-#
-# Gate rule types:
-#   field: <name>                      project field is filled
-#   field: <name>, equals: <value>     project field has this exact value
-#   activity: <TYPE>, min: <n>         at least n activities of this type logged
-#   erp_orders: <n>                    at least n ERP orders linked to the project
-#   erp_paid: <n>                      at least n of those orders fully paid
+# The leads cycle. Move one stage at a time; entering a stage needs its gate fields.
+# Gate keys: detail, contact_name, amount, or any lead_fields key.
+#   point:     what this stage is about (shown on every lead card)
+#   next_step: the default next step, computed, never typed (PROCESS R2)
+#   probability: used only for the weighted pipeline in the ranking
 stages:
   - code: "START"
-    name: { en: "Start", zh: "开始" }
-    probability: 0.05
-    max_days: 14
-    gate: []
+    name: { zh: "需求", en: "Need" }
+    color: "#1D6FD0"
+    probability: 0.1
+    next_step: { zh: "确认需求，找到对接人", en: "Confirm the need, find the contact" }
+    gate: [detail]                      # START = customer + lead details (checked at creation)
   - code: "30"
-    name: { en: "30 Qualified", zh: "30 需求确认" }
-    probability: 0.30
-    max_days: 45
-    gate:
-      - { field: need }
-      - { field: contact_id }
-      - { field: source }
+    name: { zh: "测试送样", en: "Sample" }
+    color: "#237A35"
+    probability: 0.3
+    next_step: { zh: "等测试结果", en: "Wait for the test result" }
+    gate: [detail, contact_name]        # 30 = need + contact
   - code: "60"
-    name: { en: "60 Solution", zh: "60 方案验证" }
-    probability: 0.60
-    max_days: 60
-    gate:
-      - { field: application }
-      - { field: sample_sent }
-      - { field: annual_volume }
-      - { field: decision_process }
+    name: { zh: "谈判", en: "Negotiate" }
+    color: "#DC2626"
+    probability: 0.6
+    next_step: { zh: "谈价格与交期", en: "Agree price and lead time" }
+    gate: [annual_volume, decision_process, payment_terms, installed_qty, drawing, test_conclusion]
   - code: "90"
-    name: { en: "90 Commit", zh: "90 商务确认" }
-    probability: 0.90
-    max_days: 60
-    gate:
-      - { field: test_result, equals: PASS }
-      - { field: payment_terms }
-      - { field: quote_ref }
-      - { field: value_amount }
+    name: { zh: "订单", en: "Order" }
+    color: "#EA7C1F"
+    probability: 0.9
+    next_step: { zh: "跟首单回款", en: "Collect the first payment" }
+    gate: [logistics, invoice_type, prepayment, lead_time, test_report]
   - code: "100"
-    name: { en: "100 Won", zh: "100 成交" }
+    name: { zh: "复购", en: "Repeat" }
+    color: "#6D28D9"
     probability: 1.0
-    max_days: null
-    gate:
-      - { erp_orders: 1 }
+    next_step: { zh: "跟复购与耗材", en: "Follow repeat and consumables orders" }
+    gate: [is_repurchase, consumables_order]
 
-# Reasons required when a project is closed as lost.
-lost_reasons: [PRICE, LEAD_TIME, QUALITY, COMPETITOR, NO_BUDGET, PROJECT_CANCELLED, NO_RESPONSE, OTHER]
-churn_reasons: [PRICE, QUALITY, SERVICE, COMPETITOR, CUSTOMER_CLOSED, OTHER]
+stuck_days: 45                          # a lead sitting longer than this in one stage is flagged red
 
-# Customer status is COMPUTED from projects and ERP orders, never typed:
-#   SUSPECT    no owner yet (public pool)
-#   POTENTIAL  has an owner, no open project
-#   APPROACH   has an open project at one of approach_stages
-#   ACTIVE     has a project at one of active_stages, or an ERP order within active_order_months
-#   CHURNED    marked churned with a reason
+# Customer status is computed from leads and ERP orders, never typed.
 customer_status:
   approach_stages: ["START", "30", "60"]
   active_stages: ["90", "100"]
-  active_order_months: 12
+  active_order_months: 12               # an ERP order in this window also makes a customer ACTIVE
 
-# Performance is measured in three streams, set automatically when a project is created:
-#   A  current business: project at an ACTIVE customer that repeats existing business
-#   B  new project at an ACTIVE customer (account expansion)
-#   C  project at a customer that is not ACTIVE yet (new customer)
-performance:
-  score_weights: { A: 0.5, B: 0.25, C: 0.25 }
-  min_open_c_projects: 5        # each rep should keep at least this many open new-customer projects
-  no_new_project_alert_days: 30 # flag reps with no new B or C project in this many days
+# Reasons for the three exits.
+invalid_reasons: ["联系不上 UNREACHABLE", "非目标客户 NOT_TARGET", "重复 DUPLICATE", "无需求 NO_NEED", "其他 OTHER"]
+lost_reasons: ["价格 PRICE", "交期 LEAD_TIME", "质量 QUALITY", "竞品 COMPETITOR", "无预算 NO_BUDGET", "项目取消 CANCELLED", "无回应 NO_RESPONSE", "其他 OTHER"]
+churn_reasons: ["价格 PRICE", "质量 QUALITY", "服务 SERVICE", "竞品 COMPETITOR", "客户倒闭 CLOSED", "其他 OTHER"]
 
-# Activity types reps can log.
-activity_types: [VISIT, CALL, MEETING, EMAIL, SAMPLE, NOTE]
+# "需要支持" on a visit record: which department must help.
+support_types:
+  - { code: PRODUCT,     name: { zh: "产品", en: "Product" } }
+  - { code: QUOTE,       name: { zh: "报价", en: "Quote" } }
+  - { code: SOLUTION,    name: { zh: "方案", en: "Solution" } }
+  - { code: PRODUCTION,  name: { zh: "生产", en: "Production" } }
+  - { code: AFTER_SALES, name: { zh: "售后", en: "After-sales" } }
+
+checkin_radius_m: 500                   # check-in further than this is recorded with a warning, never blocked

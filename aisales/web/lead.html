@@ -1,0 +1,131 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>商机详情 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot("…", { active: "leads", back: "/leads.html" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const id = qs("id");
+  let editing = false, D = null;
+
+  // one input per gate field type; "No" is a real answer for yes/no
+  function input(f, value, disabled) {
+    const dis = disabled ? "disabled" : "";
+    if (f.type === "yesno") return `<select data-f="${f.key}" ${dis}><option value="">${DASH}</option>
+      <option value="yes" ${value === true ? "selected" : ""}>${L("是", "Yes")}</option><option value="no" ${value === false ? "selected" : ""}>${L("否", "No")}</option></select>`;
+    if (f.type === "choice") return `<select data-f="${f.key}" ${dis}><option value="">${DASH}</option>${f.options.map((o) => `<option ${o === value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+    return `<input data-f="${f.key}" ${f.type === "number" ? 'type="number" inputmode="decimal"' : ""} value="${esc(value ?? "")}" ${dis}>`;
+  }
+  const show = (f) => f.value === true ? L("是", "Yes") : f.value === false ? L("否", "No") : (f.value ?? DASH);
+
+  function collect() {
+    const fields = {};
+    document.querySelectorAll("[data-f]").forEach((el) => {
+      if (el.disabled) return;
+      let v = el.value;
+      if (v === "") { if (!(el.dataset.f in fields)) fields[el.dataset.f] = null; return; }
+      fields[el.dataset.f] = v;
+    });
+    Object.keys(fields).forEach((k) => fields[k] === null && delete fields[k]);   // empty never erases
+    const body = { fields };
+    if (editing) {
+      body.name = $("#n").value; body.contact_name = $("#ct").value || null; body.detail = $("#d").value;
+      body.business_unit = $("#bu").value; const a = $("#a").value; body.amount = a === "" ? null : +a;
+    }
+    return body;
+  }
+
+  async function draw(data) {
+    D = data || await api("GET", "/api/leads/" + id);
+    const l = D.lead, g = D.gate, open = l.status === "OPEN", can = D.can_edit && open;
+    document.querySelector(".top h1").textContent = l.name;
+    setSub(`${l.code} · ${l.bu_name}`);
+    const kind = { CURRENT: L("现有客户·现有项目", "Current business"), NEW_PROJECT: L("新项目", "New project"), NEW_CUSTOMER: L("新客户商机", "New customer") }[l.kind];
+    $("#m").innerHTML = `
+      <div class="card"><div class="kv">
+        <div><span>${t("customer")}</span><b><a href="/customer.html?id=${D.customer.id}">${esc(D.customer.name)}</a></b></div>
+        <div><span>${L("阶段", "Stage")}</span><b style="color:${stageColor(l.stage)}">${esc(l.stage === "LOST" ? "CLOSE" : l.stage)} · ${esc(l.stage === "LOST" ? t("lost") : l.stage_name)}</b></div>
+        <div><span>${t("amount")}</span><b>${yuan(l.amount)}</b></div>
+        <div><span>${t("owner")}</span><b>${esc(l.owner || DASH)}</b></div>
+        <div><span>${L("类型", "Type")}</span><b>${esc(kind)}</b></div>
+        <div><span>${L("停留", "In stage")}</span><b class="${l.stuck ? "late" : ""}">${l.days} ${t("days")}</b></div>
+      </div>
+      ${open ? `<div class="note next" style="margin:10px 0 0"><i>${t("next_step")}</i>${esc(l.next_step)}</div>` : ""}</div>
+
+      <div class="card"><div class="head"><h2>${L("阶段推进", "Stage")}</h2><span class="muted small">${L("只能进下一格，缺项会拦", "one step at a time")}</span></div>
+        <div class="stagebar" style="grid-template-columns:repeat(${D.bar.length},1fr)">${D.bar.map((s) => `<div class="seg ${s.state}" style="background:${s.color}">${esc(s.code)}<small>${esc(s.name)}</small></div>`).join("")}</div>
+        ${!open ? `<div class="gatebox" style="border-color:var(--bad);background:#fdf0f0">${L("已丢单", "Lost")}：${esc(l.lost_reason)} ${esc(l.lost_note || "")}</div>`
+          : !g.target ? `<div class="gatebox ok">${L("已到最后一格：继续跟复购与耗材。", "Last stage: keep following repeat and consumables orders.")}</div>`
+          : g.missing.length ? `<div class="gatebox"><b>${L("下一格", "Next")} ${esc(g.target)} ${esc(g.target_name)}</b>：${L("还缺", "still needs")} <span class="miss">${g.missing.map((m) => esc(m.label)).join(" · ")}</span>
+              ${can ? `<div class="grid2" style="margin-top:6px">${g.missing.filter((m) => !["detail", "contact_name"].includes(m.key)).map((m) => `<div><label>${esc(m.label)}</label>${input(m, null, false)}</div>`).join("")}</div>
+              ${g.missing.some((m) => m.key === "contact_name") ? `<div><label>${t("contact")}</label><input id="gct" list="cts"><datalist id="cts">${D.contacts.map((c) => `<option>${esc(c)}</option>`).join("")}</datalist></div>` : ""}
+              <p class="muted small" style="margin:8px 0 0">${L("填好点「提交」直接推；缺的会列出来，已填的先保存，不白写。", "Fill these and tap Submit. Whatever you typed is saved even if something is still missing.")}</p>` : ""}</div>`
+          : `<div class="gatebox ok"><b>${L("条件已齐", "Ready")}</b>：${L(`点「提交」推进到 ${g.target} ${g.target_name}`, `tap Submit to move to ${g.target} ${g.target_name}`)}</div>`}
+      </div>
+
+      <div class="card">
+        <div class="grid3">
+          <div><label>${t("customer")}</label><select disabled><option>${esc(D.customer.name)}</option></select></div>
+          <div><label>${t("bu")}</label><select id="bu" ${editing ? "" : "disabled"}>${App.cfg.business_units.map((b) => `<option value="${b.code}" ${b.code === l.business_unit ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></div>
+          <div><label>${t("status")}</label><select disabled><option>${esc(l.stage === "LOST" ? "CLOSE" : l.stage)} · ${esc(l.stage === "LOST" ? t("lost") : l.stage_name)}</option></select></div>
+          <div><label>${t("lead_name")}</label><input id="n" value="${esc(l.name)}" ${editing ? "" : "disabled"}></div>
+          <div><label>${t("contact")}</label><input id="ct" value="${esc(l.contact_name || "")}" list="cts2" ${editing ? "" : "disabled"}><datalist id="cts2">${D.contacts.map((c) => `<option>${esc(c)}</option>`).join("")}</datalist></div>
+          <div><label>${t("amount")}（${esc(l.currency)}）</label><input id="a" type="number" inputmode="decimal" value="${l.amount_raw ?? ""}" ${editing ? "" : "disabled"}></div>
+        </div>
+        <label>${L("商机详情", "Lead details")}</label>
+        <div style="position:relative">${editing ? `<div class="row" style="position:absolute;right:8px;top:6px"><button type="button" class="sm ghost" id="vb">${t("voice")}</button></div>` : ""}
+          <textarea id="d" style="${editing ? "padding-top:40px;" : ""}min-height:110px" ${editing ? "" : "disabled"}>${esc(l.detail)}</textarea></div>
+        <div class="muted small" id="kw" style="margin-top:4px">${l.keywords.length ? `${t("keywords")}：${l.keywords.map((k) => `<span class="chip">${esc(k)}</span>`).join(" ")}` : ""}
+          ${Object.keys(D.facts).length ? ` ｜ ${t("facts")}：${Object.entries(D.facts).map(([k, v]) => `${esc(k)}「${esc(v)}」`).join(" ")}` : ""}</div>
+        ${can ? `<div class="grid3" style="margin-top:12px"><button class="ghost" id="sv" ${editing ? "" : "disabled"}>${t("save")}</button>
+          <button class="ghost" id="ed" style="border-color:var(--line);color:var(--muted)">${editing ? L("取消编辑", "Stop editing") : t("edit")}</button><button id="sb" ${g.target ? "" : "disabled"}>${t("submit")}</button></div>` : ""}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("门禁信息", "Gate information")}</h2><span class="muted small">${L("每格要的字段", "fields each stage asks for")}</span></div>
+        ${D.groups.map((gr) => `<div style="margin-bottom:8px"><span class="badge" style="background:${stageColor(gr.stage)}">${esc(gr.stage)} ${esc(gr.name)}</span>
+          <div class="grid2">${gr.fields.map((f) => `<div><label>${esc(f.label)}</label>${editing ? input(f, f.value, false) : `<div style="padding:4px 0">${esc(show(f))}</div>`}</div>`).join("")}</div></div>`).join("")}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("跟进时间线", "Timeline")}</h2></div>
+        ${D.timeline.length ? D.timeline.map((x) => `<div style="padding:7px 0;border-top:1px solid var(--line)">
+          <div class="muted small">${esc(x.at.slice(0, 10))} · ${esc(x.who || "")}</div>
+          ${x.kind === "stage" ? `<b style="color:${stageColor(x.to)}">● ${esc(x.from)} → ${esc(x.to === "LOST" ? "CLOSE" : x.to)}</b> <span class="muted small">${esc(x.note || "")}</span>`
+            : `<div class="note"><i>${t("consensus")}</i>${esc(x.consensus || DASH)}</div>${x.next ? `<div class="note next"><i>${t("next_step")}</i>${esc(x.next)}</div>` : ""}`}</div>`).join("")
+          : `<div class="empty">${L("还没有记录：推进阶段或写拜访记录会自动出现在这里。", "Nothing yet: stage moves and visit records appear here.")}</div>`}
+      </div>
+      ${can ? `<div class="grid2"><button class="ghost" id="pv">${t("add_visit")}</button><button class="red" id="lo">${L("丢单", "Mark lost")}</button></div>` : ""}`;
+
+    if (!can) return;
+    $("#ed").onclick = () => { editing = !editing; draw(D); };
+    $("#sv").onclick = save;
+    $("#sb").onclick = submit;
+    $("#pv").onclick = () => planSheet(D.customer.id);
+    $("#lo").onclick = async () => {
+      const r = await askReason(L("丢单原因", "Why was it lost"), App.cfg.lost_reasons);
+      if (!r) return;
+      try { editing = false; await draw(await api("POST", `/api/leads/${id}/lost`, r)); } catch (e) { toast(e.message); }
+    };
+    if (editing) { const run = keywordHints($("#d"), $("#kw")); voiceButton($("#vb"), $("#d"), run); }
+  }
+
+  async function save() {
+    try { const d = await api("PATCH", "/api/leads/" + id, collect()); editing = false; toast(t("saved")); draw(d); } catch (e) { toast(e.message); }
+  }
+  async function submit() {
+    const body = collect();
+    const gct = $("#gct"); if (gct && gct.value) body.contact_name = gct.value;
+    try {
+      const d = await api("POST", `/api/leads/${id}/submit`, body);
+      editing = false; toast(L(`已推进到 ${d.lead.stage} ${d.lead.stage_name}`, `Moved to ${d.lead.stage} ${d.lead.stage_name}`)); draw(d);
+    } catch (e) {
+      toast(e.message);                         // what was typed is already saved
+      editing = false; draw();
+    }
+  }
+  draw();
+})();
+</script>
+</body></html>

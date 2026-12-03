@@ -1,10 +1,10 @@
-"""Database tables.
+"""Database tables. Names follow the glossary: Customer 客户, Lead 商机, Visit 拜访.
 
 Rules that keep the data trustworthy:
-- Customer status is never stored; it is computed (domain/status.py).
-- A project's stage only changes through domain/stages.py, which checks the gate
-  against the database and writes a StageLog row.
-- A project's stream (A/B/C) is set by the server when the project is created.
+- Customer status (公海/潜在/接触谈判/交易/流失) is computed, never stored.
+- A lead's stage only changes in domain/gates.py, which checks the gate and
+  writes a StageLog row with the real user.
+- Codes (C-26-0001, OPP-L-2612-0001) are made by the server and never edited.
 """
 from __future__ import annotations
 
@@ -26,108 +26,130 @@ class User(SQLModel, table=True):
     team: str | None = None
     password_hash: str = ""
     active: bool = True
-    lang: str = "en"
+    lang: str = "zh"
 
 
-class Account(SQLModel, table=True):
+class Customer(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    code: str | None = Field(default=None, index=True)      # C-26-0001, set when created
+    erp_code: str | None = Field(default=None, index=True)  # the ERP's own code, filled by import
     name: str = Field(index=True)
     name_norm: str = Field(index=True, unique=True)
-    code: str | None = Field(default=None, index=True)   # ERP customer code, filled by ERP
     country: str | None = None
     industry: str | None = None
-    owner_id: int | None = Field(default=None, foreign_key="user.id", index=True)
+    address: str | None = None
+    lat: float | None = None            # for visit check-in distance
+    lng: float | None = None
+    profile: str | None = None          # 档案: what we know (features, terms, competitors...)
+    need: str | None = None             # what the potential customer wants
+    source: str | None = None           # EXHIBITION / WEBSITE / MARKETING / REFERRAL ...
+    owner_id: int | None = Field(default=None, foreign_key="user.id", index=True)  # empty = 公海
     team: str | None = None
-    notes: str | None = None
-    churned_at: datetime | None = None
+    invalid_at: datetime | None = None  # exit 1: 无效 (potential customer)
+    invalid_reason: str | None = None
+    churned_at: datetime | None = None  # exit 3: 流失 (customer after 90)
     churn_reason: str | None = None
-    churn_note: str | None = None
+    exit_note: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 
 class Contact(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    account_id: int = Field(foreign_key="account.id", index=True)
+    customer_id: int = Field(foreign_key="customer.id", index=True)
     name: str
     title: str | None = None
-    role_type: str | None = None        # DECISION / INFLUENCER / USER / BLOCKER
     phone: str | None = None
-    email: str | None = None
+    role: str | None = None             # DECISION / INFLUENCER / BLOCKER / EXECUTOR
+    motivator: str | None = None        # what this person cares about
 
 
-class Project(SQLModel, table=True):
+class Lead(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    account_id: int = Field(foreign_key="account.id", index=True)
+    code: str = Field(index=True, unique=True)              # OPP-L-2612-0001
+    customer_id: int = Field(foreign_key="customer.id", index=True)
     owner_id: int | None = Field(default=None, foreign_key="user.id", index=True)
     business_unit: str
-    stream: str = Field(index=True)     # A / B / C, set by server at creation
-    stage: str = Field(index=True)
+    origin: str = "NEW_CUSTOMER"        # NEW_CUSTOMER / NEW_PROJECT, set by server at creation
+    stage: str = Field(default="START", index=True)
     stage_entered_at: datetime = Field(default_factory=utcnow)
-    status: str = Field(default="OPEN", index=True)   # OPEN / WON / LOST
+    status: str = Field(default="OPEN", index=True)        # OPEN / LOST
     lost_reason: str | None = None
     lost_note: str | None = None
-    # built-in fields that gates may require
     name: str
-    need: str | None = None
-    contact_id: int | None = Field(default=None, foreign_key="contact.id")
-    source: str | None = None
-    value_amount: float | None = None
-    currency: str | None = None
-    expected_close: date | None = None
-    competitor: str | None = None
-    annual_volume: str | None = None
-    decision_process: str | None = None
-    payment_terms: str | None = None
-    test_result: str | None = None
-    quote_ref: str | None = None
-    extra: str = "{}"                   # JSON of company-specific fields (config.project_fields)
+    detail: str                         # 商机详情: the rep's own words, required
+    contact_name: str | None = None
+    amount: float | None = None         # estimated amount; empty shows "—"
+    currency: str = "CNY"
+    data: str = "{}"                    # gate fields from config.lead_fields (JSON)
     created_by: int | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
-    def extra_dict(self) -> dict:
+    def fields(self) -> dict:
         try:
-            return json.loads(self.extra or "{}")
+            return json.loads(self.data or "{}")
         except json.JSONDecodeError:
             return {}
 
-    def get_field(self, key: str):
-        if key in type(self).model_fields:
+    def get(self, key: str):
+        if key in ("detail", "contact_name", "amount"):
             return getattr(self, key)
-        return self.extra_dict().get(key)
+        return self.fields().get(key)
+
+    def set_fields(self, values: dict) -> None:
+        d = self.fields()
+        d.update(values)
+        self.data = json.dumps(d, ensure_ascii=False)
 
 
 class StageLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    lead_id: int = Field(foreign_key="lead.id", index=True)
     from_stage: str
-    to_stage: str
+    to_stage: str                       # a stage code, or LOST
     actor_id: int = Field(foreign_key="user.id")
     note: str | None = None
     at: datetime = Field(default_factory=utcnow, index=True)
 
 
-class Activity(SQLModel, table=True):
+class Visit(SQLModel, table=True):
+    """One row = the plan and, once done, its record (plan and record side by side)."""
     id: int | None = Field(default=None, primary_key=True)
-    account_id: int = Field(foreign_key="account.id", index=True)
-    project_id: int | None = Field(default=None, foreign_key="project.id", index=True)
-    type: str = "NOTE"
-    occurred_at: datetime = Field(default_factory=utcnow, index=True)
-    summary: str
-    consensus: str | None = None        # what the customer agreed
-    next_step: str | None = None
-    next_date: date | None = None
-    author_id: int = Field(foreign_key="user.id")
+    owner_id: int = Field(foreign_key="user.id", index=True)
+    customer_id: int = Field(foreign_key="customer.id", index=True)
+    lead_id: int | None = Field(default=None, foreign_key="lead.id", index=True)
+    # plan
+    plan_date: date = Field(index=True)
+    plan_time: str | None = None        # "09:30"
+    purpose: str = ""                   # what to achieve
+    # check-in (never blocks; far away is kept as a warning)
+    checkin_at: datetime | None = None
+    checkin_distance_m: int | None = None
+    # record
+    recorded_at: datetime | None = Field(default=None, index=True)
+    company_update: str | None = None   # A 公司层面变化
+    people_update: str | None = None    # B 决策人/支持者/反对者变化
+    price_update: str | None = None     # C 价格与付款方式变化
+    cust_commit: str | None = None      # 共识: customer promised
+    our_commit: str | None = None       # 共识: we promised
+    next_dept: str | None = None        # 下一步: who does what by when
+    next_who: str | None = None
+    next_date: date | None = Field(default=None, index=True)
+    next_what: str | None = None
+    next_done: bool = False
+    support_type: str | None = None     # 需要支持: PRODUCT / QUOTE / SOLUTION / PRODUCTION / AFTER_SALES
+    support_who: str | None = None
+    support_what: str | None = None
     source: str = "MANUAL"              # MANUAL / AI_DRAFT
     created_at: datetime = Field(default_factory=utcnow)
 
 
 class ErpOrder(SQLModel, table=True):
-    """Orders, invoices and payments imported from the ERP (the system of record)."""
+    """Orders and payments imported from the ERP (the system of record for money)."""
     id: int | None = Field(default=None, primary_key=True)
     order_no: str = Field(index=True, unique=True)
-    account_id: int = Field(foreign_key="account.id", index=True)
-    project_id: int | None = Field(default=None, foreign_key="project.id", index=True)
+    customer_id: int = Field(foreign_key="customer.id", index=True)
+    lead_id: int | None = Field(default=None, foreign_key="lead.id", index=True)
     order_date: date = Field(index=True)
     amount: float
     currency: str
@@ -139,15 +161,20 @@ class ErpOrder(SQLModel, table=True):
 class Target(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     year: int = Field(index=True)
+    month: int | None = None            # empty = whole year
     user_id: int | None = Field(default=None, foreign_key="user.id", index=True)  # empty = company
-    stream: str = "ALL"                 # A / B / C / ALL
-    amount: float                       # in base currency
+    amount: float                       # sales target, base currency
+
+
+class CodeSeq(SQLModel, table=True):
+    key: str = Field(primary_key=True)  # e.g. OPP-L-2612 or C-26
+    last: int = 0
 
 
 class AIDraft(SQLModel, table=True):
-    """Every AI output is a draft. Records whether a person accepted it."""
+    """Every AI output is a draft; records whether a person accepted it."""
     id: int | None = Field(default=None, primary_key=True)
-    kind: str                           # visit_note / today
+    kind: str
     actor_id: int = Field(foreign_key="user.id")
     input_text: str
     output_json: str

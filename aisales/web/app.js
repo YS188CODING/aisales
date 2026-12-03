@@ -1,72 +1,53 @@
-// Shared helpers for every page: API calls, translation, formatting, layout.
-const I18N = {
-  en: {
-    today: "Today", customers: "Customers", projects: "Projects", dashboard: "Dashboard", admin: "Admin",
-    logout: "Log out", save: "Save", cancel: "Cancel", add: "Add", search: "Search",
-    SUSPECT: "Suspect", POTENTIAL: "Potential", APPROACH: "Approach", ACTIVE: "Active", CHURNED: "Churned",
-    ALL: "All", OPEN: "Open", WON: "Won", LOST: "Lost",
-    A: "A · Current business", B: "B · New project", C: "C · New customer",
-    nothing_today: "Nothing urgent today. Use the time to open a new customer lead.",
-    my_day: "My day", team_day: "Team", new_customer: "New customer", new_project: "New project",
-    owner: "Owner", pool: "Public pool", claim: "Claim", open_projects: "open projects",
-    contacts: "Contacts", activities: "Activities", orders: "ERP orders", log_activity: "Log activity",
-    advance: "Move to stage", mark_lost: "Mark lost", gate_ok: "All evidence is in.", gate_missing: "Still missing for stage",
-    history: "Stage history", details: "Details", ai_note: "Dictate or paste visit notes",
-    ai_draft: "Draft with AI", use_draft: "Use this draft", evidence: "Source", risks: "Risks",
-    repeat: "Repeat business (renewal of something this customer already buys)",
-    score: "Score", revenue: "Revenue", le: "Latest estimate", target: "Target", weighted: "Weighted pipeline",
-    win_rate: "Win rate", funnel: "Funnel", lost_reasons: "Lost reasons", days: "days",
-    no_customers: "No customers here. Add one with \"New customer\", or claim one from the public pool.",
-    no_projects: "No projects here. Open a customer and tap \"New project\".",
-    no_acts: "No activity yet. Log the first visit or call.",
-    churn: "Mark churned", next_step: "Next step", next_date: "Next step date", consensus: "Customer agreed",
-    summary: "Summary", type: "Type", project: "Project", none: "None",
-  },
-  zh: {
-    today: "今日", customers: "客户", projects: "项目", dashboard: "看板", admin: "管理",
-    logout: "退出", save: "保存", cancel: "取消", add: "添加", search: "搜索",
-    SUSPECT: "公海", POTENTIAL: "潜在", APPROACH: "接洽", ACTIVE: "交易", CHURNED: "流失",
-    ALL: "全部", OPEN: "进行中", WON: "成交", LOST: "丢单",
-    A: "A · 现有业务", B: "B · 新项目", C: "C · 新客户",
-    nothing_today: "今天没有紧急事项，去开发一个新客户吧。",
-    my_day: "我的", team_day: "团队", new_customer: "新建客户", new_project: "新建项目",
-    owner: "负责人", pool: "公海", claim: "认领", open_projects: "个进行中项目",
-    contacts: "联系人", activities: "跟进记录", orders: "ERP 订单", log_activity: "记录跟进",
-    advance: "推进到", mark_lost: "标记丢单", gate_ok: "证据已齐。", gate_missing: "推进还缺",
-    history: "阶段历史", details: "详细信息", ai_note: "语音或粘贴拜访笔记",
-    ai_draft: "AI 生成草稿", use_draft: "使用此草稿", evidence: "原文依据", risks: "风险",
-    repeat: "复购业务（客户已在购买的产品续单）",
-    score: "得分", revenue: "已实现收入", le: "最新预估", target: "目标", weighted: "加权管线",
-    win_rate: "赢单率", funnel: "漏斗", lost_reasons: "丢单原因", days: "天",
-    no_customers: "这里还没有客户。点「新建客户」，或从公海认领。",
-    no_projects: "这里还没有项目。打开一个客户，点「新建项目」。",
-    no_acts: "还没有跟进记录，记下第一次拜访或电话吧。",
-    churn: "标记流失", next_step: "下一步", next_date: "下一步日期", consensus: "客户认可",
-    summary: "摘要", type: "类型", project: "项目", none: "无",
-  },
+// Shared helpers for every page: API, words (zh/en), money, header, bottom nav, sheets, voice.
+// Page code uses t("key") for words; data (customer names, models) is shown as entered.
+const WORDS = {
+  board: ["看板", "Board"], customers: ["客户", "Customers"], leads: ["商机", "Leads"], visits: ["拜访", "Visits"],
+  me: ["我的", "Me"], rank: ["排行榜", "Ranking"], admin: ["管理", "Admin"],
+  save: ["SAVE 保存", "Save"], edit: ["EDIT 编辑", "Edit"], submit: ["提交", "Submit"], cancel: ["取消", "Cancel"],
+  close: ["关闭", "Close"], all: ["全部", "All"], me_scope: ["我", "Me"], team: ["团队", "Team"],
+  new_lead: ["＋ 新建商机", "+ New lead"], new_customer: ["新增客户", "New customer"],
+  new_pool: ["＋ 新建公海", "+ To pool"], new_potential: ["＋ 新建潜在", "+ Potential"],
+  claim: ["认领", "Claim"], assign: ["指派", "Assign"], file: ["建档案", "Profile"], to_lead: ["转接触", "Start lead"],
+  add_visit: ["记拜访", "Plan visit"], churn: ["登记流失", "Churned"], invalid: ["无效", "Invalid"],
+  reopen: ["恢复", "Reopen"], see_leads: ["看商机", "Leads"], open: ["详情 →", "Open →"], go: ["去处理", "Go"],
+  customer: ["客户", "Customer"], bu: ["业务", "Line"], status: ["商机状态", "Stage"], lead_name: ["商机名", "Lead name"],
+  contact: ["联系人", "Contact"], amount: ["预估金额", "Amount"], detail: ["商机详情（必填）", "Lead details (required)"],
+  owner: ["负责人", "Owner"], days: ["天", "days"], stuck: ["逾期", "overdue"], reason: ["原因", "Reason"],
+  note: ["备注", "Note"], lost: ["丢单", "Lost"], next_step: ["下一步", "Next step"],
+  type_in: ["⌨ 手动输入", "⌨ Type"], voice: ["🎙 语音转文字", "🎙 Voice"], listening: ["■ 停止（听着…）", "■ Stop (listening…)"],
+  no_voice: ["这个浏览器不支持语音，请用键盘输入", "Voice not supported here, please type"],
+  keywords: ["关键词", "Keywords"], facts: ["可结构化", "Possible fields"],
+  saved: ["已保存", "Saved"], logout: ["退出登录", "Log out"], language: ["界面语言", "Language"],
+  winrate: ["WINRATE", "WIN RATE"], lostrate: ["LOST", "LOST"], d3090: ["30 → 90", "30 → 90"],
+  plan: ["计划", "Plan"], record: ["记录", "Record"], checkin: ["✓ 打卡", "✓ Check in"], write_record: ["写记录", "Write record"],
+  edit_plan: ["改计划", "Edit plan"], del_plan: ["删计划", "Delete"], add_plan: ["＋ 添加计划", "+ Add plan"],
+  consensus: ["共识", "Consensus"], support: ["需要支持", "Support needed"],
 };
-
-const App = { me: null, cfg: null, lang: "en" };
-const t = (k) => (I18N[App.lang] && I18N[App.lang][k]) || I18N.en[k] || k;
+const App = { me: null, cfg: null, lang: "zh" };
+const t = (k) => { const w = WORDS[k]; return w ? (App.lang === "en" ? w[1] : w[0]) : k; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const qs = (k) => new URLSearchParams(location.search).get(k);
 const $ = (sel) => document.querySelector(sel);
+const DASH = "—";
 
-function money(v, cur) {
-  if (v === null || v === undefined) return "—";
+// money in the base currency: 12.5万 in Chinese, 125k in English. Missing = "—"
+function money(v) {
+  if (v === null || v === undefined || v === "") return DASH;
   const n = Number(v);
-  const s = Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(0) + "k" : n.toFixed(0);
-  return (cur || App.cfg?.currency || "") + " " + s;
+  if (App.lang === "en") return Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.abs(n) >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
+  return Math.abs(n) >= 1e4 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1).replace(/\.0$/, "") + "万" : String(Math.round(n));
 }
-const pct = (v) => (v === null || v === undefined ? "—" : Math.round(v * 100) + "%");
-const fmtDate = (d) => (d ? String(d).slice(0, 10) : "");
+const yuan = (v) => (v === null || v === undefined ? DASH : (App.cfg?.currency === "CNY" ? "¥" : "") + money(v));
+const pct = (v) => (v === null || v === undefined ? DASH : Math.round(v * 100) + "%");
+const stageColor = (code) => `var(--s-${code === "LOST" ? "LOST" : code})`;
+const stageName = (code) => (App.cfg?.stages.find((s) => s.code === code) || {}).name || (code === "LOST" ? t("lost") : code);
+const badge = (code) => code ? `<span class="badge" style="background:${stageColor(code)}">${esc(code === "LOST" ? "CLOSE" : code)} · ${esc(stageName(code))}</span>` : "";
 
 function toast(msg) {
   const el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = msg;
+  el.className = "toast"; el.setAttribute("role", "status"); el.textContent = msg;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => el.remove(), 3800);
 }
 
 async function api(method, path, body) {
@@ -79,118 +60,173 @@ async function api(method, path, body) {
   const data = ct.includes("json") ? await r.json() : await r.text();
   if (!r.ok) {
     const d = data && data.detail;
-    const err = new Error(typeof d === "string" ? d : (d && d.message) || "Error " + r.status);
-    err.detail = d;
+    const err = new Error(typeof d === "string" ? d : (d && d.message) || (Array.isArray(d) ? d.map((x) => x.msg).join("; ") : "出错了 Error"));
+    err.missing = (d && d.missing) || [];
+    err.data = d;
     throw err;
   }
   return data;
 }
 
-function stageName(code) {
-  const st = App.cfg.stages.find((s) => s.code === code);
-  return st ? st.name : code;
-}
+const ICONS = {
+  board: '<path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/>',
+  customers: '<path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/>',
+  leads: '<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
+  visits: '<path d="M12 21s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+};
 
-function stageBar(p) {
-  const codes = App.cfg.stages.map((s) => s.code);
-  const cur = codes.indexOf(p.stage);
-  return `<div class="stagebar ${p.status === "LOST" ? "lost" : ""}">` + App.cfg.stages.map((s, i) =>
-    `<div class="${i < cur || p.status === "WON" ? "done" : i === cur ? "cur" : ""}">${esc(s.code)}</div>`).join("") + "</div>";
-}
-
-async function shell(active, title) {
+// Header + bottom nav. opts: {sub, back, active}
+async function boot(title, opts = {}) {
   [App.me, App.cfg] = await Promise.all([api("GET", "/api/me"), api("GET", "/api/config")]);
-  App.lang = App.me.lang || "en";
-  document.title = title ? `${t(title)} · ${App.cfg.company}` : App.cfg.company;
-  const tabs = [["today", "☀"], ["accounts", "🏢"], ["projects", "📈"], ["dashboard", "📊"]];
-  if (App.me.role === "ADMIN") tabs.push(["admin", "⚙"]);
-  document.body.insertAdjacentHTML("afterbegin", `
-    <header class="top"><h1>${esc(App.cfg.company)}</h1>
-      <span class="muted" style="color:#dfe7f7">${esc(App.me.name)}</span>
-      <select id="langSel"><option value="en">EN</option><option value="zh">中文</option></select>
-      <button id="logoutBtn">${t("logout")}</button></header>`);
-  document.body.insertAdjacentHTML("beforeend", `<nav class="tabs">${tabs.map(([k, icon]) =>
-    `<a href="/${k}.html" class="${k === active ? "on" : ""}"><b>${icon}</b>${t(k === "accounts" ? "customers" : k)}</a>`).join("")}</nav>`);
-  $("#langSel").value = App.lang;
-  $("#langSel").onchange = async (e) => { await api("POST", "/api/me/lang", { lang: e.target.value }); location.reload(); };
-  $("#logoutBtn").onclick = async () => { await api("POST", "/auth/logout"); location.href = "/login"; };
+  App.lang = App.me.lang || "zh";
+  document.documentElement.lang = App.lang === "en" ? "en" : "zh";
+  const head = document.createElement("header");
+  head.className = "top";
+  head.innerHTML = `<div class="row1">
+      ${opts.back ? `<a class="back" href="${esc(opts.back)}" onclick="if(history.length>1){history.back();return false}">‹ ${App.lang === "en" ? "Back" : "返回"}</a>` : ""}
+      <h1>${esc(typeof title === "function" ? title() : title)}</h1>
+      <div class="lang" role="group" aria-label="Language">
+        <button data-l="zh" class="${App.lang !== "en" ? "on" : ""}">中</button><button data-l="en" class="${App.lang === "en" ? "on" : ""}">EN</button>
+      </div></div>
+    <div class="sub" id="sub">${esc(opts.sub || "")}</div>`;
+  document.body.prepend(head);
+  head.querySelectorAll(".lang button").forEach((b) => b.onclick = async () => {
+    await api("POST", "/api/me/lang", { lang: b.dataset.l }); location.reload();
+  });
+  const nav = document.createElement("nav");
+  nav.className = "bottom";
+  nav.setAttribute("aria-label", "Main");
+  nav.innerHTML = ["board", "customers", "leads", "visits", "me"].map((k) =>
+    `<a href="/${k}.html" class="${opts.active === k ? "on" : ""}" ${opts.active === k ? 'aria-current="page"' : ""}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>${t(k)}</a>`).join("");
+  document.body.appendChild(nav);
+}
+const setSub = (s) => { const el = $("#sub"); if (el) el.textContent = s; };
+
+// Bottom sheet. Returns {el, close}
+function sheet(html) {
+  const bg = document.createElement("div");
+  bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+  bg.querySelectorAll("[data-close]").forEach((b) => b.onclick = close);
+  const first = bg.querySelector("input,select,textarea");
+  if (first) setTimeout(() => first.focus(), 50);
+  return { el: bg.querySelector(".sheet"), close };
 }
 
-function options(list, selected, labelFn) {
-  return list.map((v) => {
-    const val = typeof v === "object" ? v.code ?? v.id ?? v.key : v;
-    const lab = labelFn ? labelFn(v) : typeof v === "object" ? v.name ?? v.label : v;
-    return `<option value="${esc(val)}" ${String(val) === String(selected ?? "") ? "selected" : ""}>${esc(lab)}</option>`;
-  }).join("");
+// A reason picker for the three exits (PROCESS R3): returns {reason, note} or null
+function askReason(title, reasons) {
+  return new Promise((resolve) => {
+    const sh = sheet(`<h2>${esc(title)}</h2>
+      <label>${t("reason")}</label><select id="rs">${reasons.map((r) => `<option>${esc(r)}</option>`).join("")}</select>
+      <label>${t("note")}</label><textarea id="rn" placeholder="${App.lang === "en" ? "One sentence: what happened" : "一句话说清楚发生了什么"}"></textarea>
+      <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+    sh.el.querySelector("[data-close]").addEventListener("click", () => resolve(null));
+    sh.el.querySelector("#ok").onclick = () => { const v = { reason: sh.el.querySelector("#rs").value, note: sh.el.querySelector("#rn").value }; sh.close(); resolve(v); };
+  });
 }
 
-function openDialog(html, onSubmit) {
-  const d = document.createElement("dialog");
-  d.innerHTML = `<form method="dialog">${html}
-    <div class="row" style="margin-top:14px;justify-content:flex-end">
-      <button type="button" class="ghost" data-x>${t("cancel")}</button><button type="submit">${t("save")}</button></div></form>`;
-  document.body.appendChild(d);
-  d.querySelector("[data-x]").onclick = () => d.close();
-  d.addEventListener("close", () => d.remove());
-  d.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.target).entries());
-    try { await onSubmit(data, d); d.close(); } catch (err) { if (err.message !== "keep") toast(err.message); }
+// Voice to text into a textarea (browser speech recognition). Never pretends to work.
+function voiceButton(btn, textarea, onDone) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  btn.onclick = () => {
+    if (!SR) { toast(t("no_voice")); textarea.focus(); return; }
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = App.lang === "en" ? "en-US" : "zh-CN";
+    rec.continuous = true; rec.interimResults = false;
+    const base = textarea.value;
+    let said = "";
+    rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) said += e.results[i][0].transcript; textarea.value = (base ? base + " " : "") + said; };
+    rec.onend = () => { rec = null; btn.textContent = t("voice"); btn.classList.remove("red"); onDone && onDone(); };
+    rec.onerror = () => toast(t("no_voice"));
+    rec.start();
+    btn.textContent = t("listening"); btn.classList.add("red");
   };
-  d.showModal();
-  return d;
 }
 
-// Log an activity, optionally drafted by AI from free text. AI output is shown
-// with its source sentence; nothing is saved until the rep presses Save.
-function activityDialog({ account_id, project_id, projects = [], onSaved }) {
-  let draftId = null, suggested = {};
-  const d = openDialog(`
-    <h2>${t("log_activity")}</h2>
-    <label>${t("ai_note")}</label>
-    <textarea id="aiText" placeholder="e.g. Visited Mr. Li today. Samples passed the 300 C test. Competitor X quoted lower. Next week send final quote."></textarea>
-    <div class="row"><button type="button" class="ghost" id="aiBtn">✨ ${t("ai_draft")}</button>
-      <span class="muted" id="aiMode"></span></div>
-    <div id="aiOut"></div>
-    <div class="grid2">
-      <div><label>${t("type")}</label><select name="type">${options(App.cfg.activity_types, "VISIT")}</select></div>
-      <div><label>${t("project")}</label><select name="project_id"><option value="">${t("none")}</option>
-        ${options(projects.filter(p => p.status === "OPEN"), project_id, p => p.name)}</select></div>
+// Keyword hints while typing (rule-based, only hints, never saved)
+function keywordHints(textarea, out) {
+  let timer;
+  const run = async () => {
+    const r = await api("GET", "/api/keywords?text=" + encodeURIComponent(textarea.value));
+    const f = Object.entries(r.facts).map(([k, v]) => `${k}「${esc(v)}」`).join(" ");
+    out.innerHTML = (r.keywords.length ? `${t("keywords")}：${r.keywords.map((k) => `<span class="chip">${esc(k)}</span>`).join(" ")}` : "") +
+      (f ? ` ｜ ${t("facts")}：${f}` : "");
+  };
+  textarea.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 350); });
+  return run;
+}
+
+const localTime = (iso) => iso ? new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z").toTimeString().slice(0, 5) : "";
+const daysAgo = (iso) => Math.floor((Date.now() - new Date(iso)) / 864e5);
+const fmtDate = (d) => (d ? String(d).slice(5, 10) : DASH);
+
+// New lead: at most 6 fields (PROCESS R6). Only customer + details are required.
+async function newLeadSheet(customerId) {
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const opts = await api("GET", "/api/customers/options");
+  if (!opts.length) { toast(L("先新增一个客户", "Add a customer first")); return; }
+  const sh = sheet(`<h2>${L("新建商机", "New lead")}</h2>
+    <div class="grid3">
+      <div><label>${t("customer")}</label><select id="c">${opts.map((o) => `<option value="${o.id}" ${o.id == customerId ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
+      <div><label>${t("bu")}</label><select id="bu">${App.cfg.business_units.map((b) => `<option value="${b.code}">${esc(b.name)}</option>`).join("")}</select></div>
+      <div><label>${t("status")}</label><select disabled><option>START · ${esc(stageName("START"))}</option></select></div>
+      <div><label>${t("lead_name")}</label><input id="n" placeholder="${L("可省，默认取首句", "Optional")}"></div>
+      <div><label>${t("contact")}</label><input id="ct" placeholder="${L("客户方对接人", "Customer contact")}"></div>
+      <div><label>${t("amount")}（${esc(App.cfg.currency)}）</label><input id="a" type="number" inputmode="decimal" min="0" placeholder="${L("可省，事后再补", "Optional")}"></div>
     </div>
-    <label>${t("summary")}</label><textarea name="summary" required></textarea>
-    <label>${t("consensus")}</label><input name="consensus">
-    <div class="grid2"><div><label>${t("next_step")}</label><input name="next_step"></div>
-      <div><label>${t("next_date")}</label><input name="next_date" type="date"></div></div>
-    <div id="applyBox"></div>`,
-    async (data) => {
-      const body = { account_id, type: data.type, summary: data.summary, consensus: data.consensus || null,
-        next_step: data.next_step || null, next_date: data.next_date || null,
-        project_id: data.project_id ? Number(data.project_id) : null, ai_draft_id: draftId };
-      await api("POST", "/api/activities", body);
-      const apply = {};
-      document.querySelectorAll("[data-apply]:checked").forEach(c => apply[c.dataset.apply] = suggested[c.dataset.apply]);
-      if (body.project_id && Object.keys(apply).length) await api("PATCH", `/api/projects/${body.project_id}`, apply);
-      toast("✓"); onSaved && onSaved();
-    });
-  d.querySelector("#aiBtn").onclick = async () => {
-    const text = d.querySelector("#aiText").value.trim();
-    if (!text) return;
-    const btn = d.querySelector("#aiBtn"); btn.disabled = true;
+    <label>${t("detail")}</label>
+    <div style="position:relative"><div class="row" style="position:absolute;right:8px;top:6px"><button type="button" class="sm ghost" id="vb">${t("voice")}</button></div>
+      <textarea id="d" style="padding-top:40px;min-height:120px" placeholder="${L("例：医药瓶标 UV 固化，年用量 200 万片，客户要单价降到 0.18 元，本周寄样测能量", "e.g. needs UV curing for pharma labels, 2M pcs a year, wants a sample this week")}"></textarea></div>
+    <div class="muted small" id="kw" style="margin-top:4px"></div>
+    <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+  const d = sh.el.querySelector("#d");
+  const run = keywordHints(d, sh.el.querySelector("#kw"));
+  voiceButton(sh.el.querySelector("#vb"), d, run);
+  sh.el.querySelector("#ok").onclick = async () => {
+    if (!d.value.trim()) { toast(L("商机详情必填：写一句客户要什么", "Lead details are required")); d.focus(); return; }
+    const a = sh.el.querySelector("#a").value;
     try {
-      const r = await api("POST", "/api/ai/visit-note", { text });
-      draftId = r.draft_id;
-      d.querySelector("#aiMode").textContent = r.mode === "ai" ? "AI: " + r.model : (App.lang === "zh" ? "规则模式（未配置 AI 模型）" : "Rule mode (no AI model configured)");
-      const f = d.querySelector("form");
-      f.summary.value = r.summary || text;
-      f.consensus.value = r.consensus || "";
-      f.next_step.value = r.next_step || "";
-      f.next_date.value = r.next_date || "";
-      suggested = Object.fromEntries(Object.entries(r.fields || {}).filter(([, v]) => v));
-      const ev = r.evidence || {};
-      d.querySelector("#aiOut").innerHTML = (r.risks && r.risks.length ? `<p><span class="tag warn">${t("risks")}</span> ${r.risks.map(esc).join("; ")}</p>` : "");
-      d.querySelector("#applyBox").innerHTML = Object.keys(suggested).length ? `<label>${App.lang === "zh" ? "同时更新项目字段（勾选确认）" : "Also update project fields (tick to confirm)"}</label>` +
-        Object.entries(suggested).map(([k, v]) => `<div><label style="display:flex;gap:6px;color:var(--ink)"><input type="checkbox" data-apply="${esc(k)}" style="width:auto">
-          <b>${esc(App.cfg.builtin_labels[k] || k)}</b>: ${esc(v)}</label>${ev[k] ? `<div class="ev">${t("evidence")}: “${esc(ev[k])}”</div>` : ""}</div>`).join("") : "";
-    } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+      const r = await api("POST", "/api/leads", { customer_id: +sh.el.querySelector("#c").value, business_unit: sh.el.querySelector("#bu").value,
+        name: sh.el.querySelector("#n").value || null, contact_name: sh.el.querySelector("#ct").value || null,
+        amount: a === "" ? null : +a, detail: d.value });
+      toast(`${r.code} ${L("已建", "created")} ${r.keywords.length ? "· " + r.keywords.join(" ") : ""}`);
+      location.href = "/lead.html?id=" + r.id;
+    } catch (e) { toast(e.message); }
+  };
+}
+
+// Plan a visit: customer, (lead), day, time, purpose
+async function planSheet(customerId, onDone) {
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const opts = await api("GET", "/api/customers/options");
+  if (!opts.length) { toast(L("先新增一个客户", "Add a customer first")); return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const sh = sheet(`<h2>${L("添加拜访计划", "Plan a visit")}</h2>
+    <label>${t("customer")}</label><select id="c">${opts.map((o) => `<option value="${o.id}" ${o.id == customerId ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
+    <label>${L("关联商机（可选）", "Lead (optional)")}</label><select id="l"></select>
+    <div class="grid2"><div><label>${L("日期", "Date")}</label><input id="dt" type="date" value="${today}"></div>
+      <div><label>${L("时间", "Time")}</label><input id="tm" type="time" value="10:00"></div></div>
+    <label>${L("这次要达成什么", "What should this visit achieve")}</label><textarea id="p" placeholder="${L("例：确认年用量与预付比例", "e.g. confirm annual volume and prepayment")}"></textarea>
+    <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("submit")}</button></div>`);
+  const loadLeads = async () => {
+    const c = await api("GET", "/api/customers/" + sh.el.querySelector("#c").value);
+    sh.el.querySelector("#l").innerHTML = `<option value="">${DASH}</option>` +
+      c.leads.filter((x) => x.status === "OPEN").map((x) => `<option value="${x.id}">${esc(x.stage)} · ${esc(x.name)}</option>`).join("");
+  };
+  sh.el.querySelector("#c").onchange = loadLeads;
+  await loadLeads();
+  sh.el.querySelector("#ok").onclick = async () => {
+    try {
+      await api("POST", "/api/visits", { customer_id: +sh.el.querySelector("#c").value, lead_id: +sh.el.querySelector("#l").value || null,
+        plan_date: sh.el.querySelector("#dt").value, plan_time: sh.el.querySelector("#tm").value, purpose: sh.el.querySelector("#p").value });
+      sh.close(); toast(L("已加入拜访计划", "Added to the plan")); onDone ? onDone() : (location.href = "/visits.html?week=" + sh.el.querySelector("#dt").value);
+    } catch (e) { toast(e.message); }
   };
 }

@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>排行榜 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "Ranking" : "排行榜", { active: "me", back: "/board.html" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  let period = "quarter";
+  async function draw() {
+    const d = await api("GET", "/api/rank?period=" + period);
+    setSub(L(`自 ${d.start} 起 · ${d.total} 人`, `since ${d.start} · ${d.total} people`));
+    const max = Math.max(1, ...d.rows.map((r) => r.score));
+    const me = d.me;
+    $("#m").innerHTML = `
+      ${me ? `<div class="card" style="background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff">
+        <div class="small" style="opacity:.8">${L("我的排名", "My rank")}</div>
+        <div style="font-size:40px;font-weight:800;line-height:1.1">${me.rank} <small style="font-size:16px;opacity:.7">/ ${d.total}</small></div>
+        <div class="grid3" style="margin-top:8px"><div><b style="font-size:20px">${me.new_leads}</b><div class="small" style="opacity:.8">${L("新增商机", "New leads")}</div></div>
+          <div><b style="font-size:20px">${me.moves}</b><div class="small" style="opacity:.8">${L("推进动作", "Stage moves")}</div></div>
+          <div><b style="font-size:20px">${yuan(me.weighted)}</b><div class="small" style="opacity:.8">${L("加权管线", "Weighted pipeline")}</div></div></div></div>` : ""}
+      <div class="tabs" style="margin-bottom:12px">${[["week", L("本周", "Week")], ["month", L("本月", "Month")], ["quarter", L("本季", "Quarter")], ["year", L("本年", "Year")]].map(([k, n]) =>
+        `<button data-p="${k}" class="${k === period ? "on" : ""}">${n}</button>`).join("")}</div>
+      <div class="card"><div class="head"><h2>${L("排行", "Ranking")}</h2></div>
+        ${d.rows.length ? d.rows.map((r) => `<div style="padding:10px 6px;border-top:1px solid var(--line);${r.me ? "background:#eef8f0;border-radius:8px" : ""}">
+          <div class="row"><b style="width:24px;color:${r.rank <= 3 ? "var(--warn)" : "var(--muted)"}">${r.rank}</b>
+            <div class="grow"><b>${esc(r.name)}${r.me ? L("（我）", " (me)") : ""}</b><div class="muted small">${esc(r.team || "")} · ${L("推进", "moves")} ${r.moves} · ${L("新增", "new")} ${r.new_leads}</div></div>
+            <div style="text-align:right">${r.weighted !== null ? `<b>${yuan(r.weighted)}</b><div class="muted small">${L("加权管线", "weighted")}</div>` : `<b>${r.score}</b><div class="muted small">${L("指数", "score")}</div>`}</div></div>
+          <div style="height:5px;background:#eef0f4;border-radius:4px;margin:6px 0 0 30px"><div style="height:5px;border-radius:4px;background:var(--good);width:${r.score / max * 100}%"></div></div></div>`).join("")
+          : `<div class="empty">${L("还没有销售数据。", "No data yet.")}</div>`}
+      </div>
+      <p class="foot-note">${L("排名分 = 推进动作×10 + 新增商机×6 + 加权管线/1万 + 成交/5千。推进客户最重要。", "Score = stage moves×10 + new leads×6 + weighted pipeline/10k + won/5k. Moving customers forward counts most.")}
+        ${d.amounts_visible === "own" ? L("别人的金额不显示，只显示指数。", "Other people's amounts are hidden; only the score shows.") : ""}</p>`;
+    document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { period = b.dataset.p; draw(); });
+  }
+  draw();
+})();
+</script>
+</body></html>

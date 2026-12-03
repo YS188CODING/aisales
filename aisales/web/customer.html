@@ -1,0 +1,118 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>客户档案 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot("…", { active: "customers", back: "/customers.html" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const id = qs("id");
+  const ROLES = { DECISION: L("决策", "Decision"), INFLUENCER: L("影响", "Influencer"), BLOCKER: L("反对", "Blocker"), EXECUTOR: L("执行", "Executor") };
+
+  async function draw() {
+    const d = await api("GET", "/api/customers/" + id);
+    const c = d.customer;
+    document.querySelector(".top h1").textContent = c.name;
+    setSub(`${c.code || ""} · ${d.owner || L("公海", "pool")}`);
+    const order = ["SUSPECT", "POTENTIAL", "APPROACH", "ACTIVE"];
+    const cur = order.indexOf(d.bucket);
+    const colors = ["#7f8aa3", "#4a67b0", "#1d6fd0", "#237a35"];
+    const acts = {
+      SUSPECT: [["claim", ""], ["invalid", "red"]], POTENTIAL: [["to_lead", ""], ["add_visit", "ghost"], ["invalid", "red"]],
+      APPROACH: [["new_lead", ""], ["add_visit", "ghost"]], ACTIVE: [["new_lead", ""], ["add_visit", "ghost"], ["churn", "red"]],
+      CHURNED: [["reopen", "ghost"]], INVALID: [["reopen", "ghost"]],
+    }[d.bucket];
+    const name = (a) => a === "new_lead" ? L("新商机", "New lead") : t(a);
+    $("#m").innerHTML = `
+      <div class="card">
+        <div class="stagebar" style="grid-template-columns:repeat(4,1fr)">${order.map((b, i) => `<div class="seg ${i < cur ? "done" : i === cur ? "current" : "todo"}" style="background:${colors[i]}">${esc(App.cfg.buckets[i].name)}</div>`).join("")}</div>
+        ${["CHURNED", "INVALID"].includes(d.bucket) ? `<div class="gatebox" style="border-color:var(--bad);background:#fdf0f0">${d.bucket === "CHURNED" ? L("已流失", "Churned") : L("已标无效", "Invalid")}：${esc(c.churn_reason || c.invalid_reason)} ${esc(c.exit_note || "")}</div>` : ""}
+        <div class="row" style="margin-top:12px">${d.can_edit || d.bucket === "SUSPECT" ? acts.map(([a, cls]) => `<button class="sm ${cls}" data-a="${a}">${name(a)}</button>`).join("") : ""}</div>
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("档案", "Profile")}</h2>${d.can_edit ? `<button class="sm ghost" id="ed">${t("edit")}</button>` : ""}</div>
+        <div class="kv"><div><span>${L("国家", "Country")}</span><b>${esc(c.country || DASH)}</b></div><div><span>${L("行业", "Industry")}</span><b>${esc(c.industry || DASH)}</b></div>
+          <div><span>ERP</span><b>${esc(c.erp_code || DASH)}</b></div></div>
+        <label>${L("客户需求", "Need")}</label><div>${esc(c.need || DASH)}</div>
+        <label>${L("客户特点 / 竞品 / 账期", "Notes: features, competitors, terms")}</label><div style="white-space:pre-wrap">${esc(c.profile || DASH)}</div>
+        <label>${L("地址", "Address")}</label><div>${esc(c.address || DASH)}</div>
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("商机", "Leads")}</h2><span class="muted small">${d.leads.length}</span></div>
+        ${d.leads.length ? d.leads.map((l) => `<a class="lc" href="/lead.html?id=${l.id}" style="border-color:${stageColor(l.stage)}">
+          <div class="t"><b>${esc(l.name)}</b><span class="amt">${yuan(l.amount)}</span></div>
+          <div class="row small" style="margin-top:4px">${badge(l.stage)}<span class="muted">${esc(l.bu_name)} · ${esc(l.code)}</span></div>
+          <div class="foot"><span>${t("next_step")}：${esc(l.next_step)}</span><span class="${l.stuck ? "late" : ""}">${l.days} ${t("days")}</span></div></a>`).join("")
+          : `<div class="empty">${L("还没有商机。客户有需求时点「转接触」建第一条。", "No leads yet. When there is a need, tap \"Start lead\".")}</div>`}
+      </div>
+
+      <div class="card"><div class="head"><h2>${t("contact")}</h2>${d.can_edit ? `<button class="sm ghost" id="ac">＋</button>` : ""}</div>
+        ${d.contacts.length ? d.contacts.map((x) => `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(x.name)}</b>
+          <span class="muted small">${esc(x.title || "")}</span>${x.role ? `<span class="chip">${esc(ROLES[x.role] || x.role)}</span>` : ""}
+          <span class="grow"></span>${x.phone ? `<a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ""}
+          ${x.motivator ? `<div class="muted small" style="width:100%">${L("关心：", "Cares about: ")}${esc(x.motivator)}</div>` : ""}</div>`).join("")
+          : `<div class="empty">${L("还没有联系人。至少记下一位对接人，30 阶段要用。", "No contacts yet. Stage 30 needs one.")}</div>`}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("拜访记录", "Visit records")}</h2><button class="sm ghost" data-a="add_visit">${t("add_visit")}</button></div>
+        ${d.visits.length ? d.visits.map((v) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="muted small">${esc(v.date)} · ${esc(v.owner || "")}</div>
+          ${v.cust_commit || v.our_commit ? `<div class="note"><i>${t("consensus")}</i>${esc([v.cust_commit, v.our_commit].filter(Boolean).join("；"))}</div>` : ""}
+          ${v.next_what ? `<div class="note next"><i>${t("next_step")} ${esc(v.next_date || "")}</i>${esc(v.next_what)}</div>` : ""}</div>`).join("")
+          : `<div class="empty">${L("还没有拜访记录。排一次拜访，回来写记录。", "No visits yet. Plan one and write the record afterwards.")}</div>`}
+      </div>
+
+      <div class="card"><div class="head"><h2>${L("ERP 订单 / 应收", "ERP orders / due")}</h2></div>
+        ${d.orders.length ? d.orders.map((o) => `<div class="row small" style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(o.order_no)}</b><span class="muted">${esc(o.date)}</span>
+          <span class="grow"></span>${yuan(o.amount)}${o.due > 0 ? ` · <span class="${o.due_date && o.due_date < new Date().toISOString().slice(0, 10) ? "late" : ""}">${L("未收", "due")} ${yuan(o.due)}</span>` : ""}</div>`).join("")
+          : `<div class="empty">${L("ERP 里还没有这家的订单。", "No ERP orders for this customer yet.")}</div>`}
+      </div>`;
+
+    document.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => act(b.dataset.a));
+    $("#ed") && ($("#ed").onclick = () => editProfile(c));
+    $("#ac") && ($("#ac").onclick = addContact);
+  }
+
+  async function act(a) {
+    try {
+      if (a === "claim") await api("POST", `/api/customers/${id}/claim`);
+      else if (a === "invalid") { const r = await askReason(L("标为无效", "Mark invalid"), App.cfg.invalid_reasons); if (!r) return; await api("POST", `/api/customers/${id}/invalid`, r); }
+      else if (a === "churn") { const r = await askReason(L("登记流失", "Mark churned"), App.cfg.churn_reasons); if (!r) return; await api("POST", `/api/customers/${id}/churn`, r); }
+      else if (a === "reopen") await api("POST", `/api/customers/${id}/reopen`);
+      else if (a === "to_lead" || a === "new_lead") return newLeadSheet(+id);
+      else if (a === "add_visit") return planSheet(+id);
+      draw();
+    } catch (e) { toast(e.message); }
+  }
+
+  function editProfile(c) {
+    const sh = sheet(`<h2>${L("客户档案", "Customer profile")}</h2><p class="muted small">${L("档案是活的：每次拜访回来补一句就行", "Add a line after each visit")}</p>
+      <label>${L("客户名称", "Name")}</label><input id="name" value="${esc(c.name)}">
+      <div class="grid2"><div><label>${L("国家", "Country")}</label><input id="country" value="${esc(c.country || "")}"></div><div><label>${L("行业", "Industry")}</label><input id="industry" value="${esc(c.industry || "")}"></div></div>
+      <label>${L("客户需求", "Need")}</label><textarea id="need">${esc(c.need || "")}</textarea>
+      <label>${L("客户特点 / 竞品 / 账期", "Notes")}</label><textarea id="profile">${esc(c.profile || "")}</textarea>
+      <label>${L("地址", "Address")}</label><input id="address" value="${esc(c.address || "")}">
+      <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("save")}</button></div>`);
+    sh.el.querySelector("#ok").onclick = async () => {
+      const body = {}; ["name", "country", "industry", "need", "profile", "address"].forEach((k) => body[k] = sh.el.querySelector("#" + k).value);
+      try { await api("PATCH", "/api/customers/" + id, body); sh.close(); toast(t("saved")); draw(); } catch (e) { toast(e.message); }
+    };
+  }
+
+  function addContact() {
+    const sh = sheet(`<h2>${L("新增联系人", "Add contact")}</h2>
+      <div class="grid2"><div><label>${L("姓名 *", "Name *")}</label><input id="name"></div><div><label>${L("职位", "Title")}</label><input id="title"></div>
+        <div><label>${L("电话", "Phone")}</label><input id="phone" type="tel"></div>
+        <div><label>${L("角色", "Role")}</label><select id="role"><option value="">${DASH}</option>${Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
+      <label>${L("他/她关心什么", "What they care about")}</label><input id="motivator">
+      <div class="grid2" style="margin-top:12px"><button class="ghost" data-close>${t("cancel")}</button><button id="ok">${t("save")}</button></div>`);
+    sh.el.querySelector("#ok").onclick = async () => {
+      const body = {}; ["name", "title", "phone", "role", "motivator"].forEach((k) => body[k] = sh.el.querySelector("#" + k).value || null);
+      try { await api("POST", `/api/customers/${id}/contacts`, body); sh.close(); draw(); } catch (e) { toast(e.message); }
+    };
+  }
+  draw();
+})();
+</script>
+</body></html>

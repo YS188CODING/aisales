@@ -1,73 +1,61 @@
-"""Company settings: loaded once from YAML and validated.
+"""Company settings, loaded once from YAML and validated.
 
-Everything company-specific (stages, gates, currencies, business units,
-performance weights) comes from here, so a new company only edits YAML.
+The process (stages, gate fields, exits, reasons) lives in config/company.yaml,
+so another B2B company adapts AISales by editing YAML, not code.
 """
 from __future__ import annotations
 
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILTIN_PROJECT_FIELDS = {
-    "name", "need", "contact_id", "source", "value_amount", "currency",
-    "expected_close", "competitor", "annual_volume", "decision_process",
-    "payment_terms", "test_result", "quote_ref",
+CORE_LEAD_FIELDS = {"detail", "contact_name", "amount"}
+CORE_LABELS = {
+    "detail": {"zh": "商机详情（需求）", "en": "Lead details (need)"},
+    "contact_name": {"zh": "联系人", "en": "Contact"},
+    "amount": {"zh": "预估金额", "en": "Estimated amount"},
 }
 
 
 class Label(BaseModel):
+    zh: str
     en: str
-    zh: str | None = None
 
     def get(self, lang: str) -> str:
-        return (self.zh if lang == "zh" and self.zh else self.en)
+        return self.en if lang == "en" else self.zh
 
 
 class Company(BaseModel):
     name: str
-    base_currency: str = "USD"
-    default_language: str = "en"
-    fx_rates: dict[str, float] = Field(default_factory=lambda: {"USD": 1.0})
+    base_currency: str = "CNY"
+    default_language: str = "zh"
+    fx_rates: dict[str, float] = Field(default_factory=lambda: {"CNY": 1.0})
 
 
-class Coded(BaseModel):
+class BusinessUnit(BaseModel):
     code: str
+    letter: str
     name: Label
 
 
-class ProjectField(BaseModel):
+class LeadField(BaseModel):
     key: str
     label: Label
-
-
-class GateRule(BaseModel):
-    field: str | None = None
-    equals: Any = None
-    activity: str | None = None
-    min: int = 1
-    erp_orders: int | None = None
-    erp_paid: int | None = None
-
-    @model_validator(mode="after")
-    def _one_kind(self) -> "GateRule":
-        kinds = [self.field, self.activity, self.erp_orders, self.erp_paid]
-        if sum(k is not None for k in kinds) != 1:
-            raise ValueError("each gate rule needs exactly one of: field, activity, erp_orders, erp_paid")
-        return self
+    type: str = "text"                  # text | number | yesno | choice
+    options: list[str] = Field(default_factory=list)
 
 
 class Stage(BaseModel):
     code: str
     name: Label
+    color: str
     probability: float
-    max_days: int | None = None
-    gate: list[GateRule] = Field(default_factory=list)
+    next_step: Label
+    gate: list[str] = Field(default_factory=list)
 
 
 class CustomerStatusRules(BaseModel):
@@ -76,23 +64,24 @@ class CustomerStatusRules(BaseModel):
     active_order_months: int = 12
 
 
-class Performance(BaseModel):
-    score_weights: dict[str, float] = Field(default_factory=lambda: {"A": 0.5, "B": 0.25, "C": 0.25})
-    min_open_c_projects: int = 5
-    no_new_project_alert_days: int = 30
+class Coded(BaseModel):
+    code: str
+    name: Label
 
 
 class Settings(BaseModel):
     company: Company
-    business_units: list[Coded]
-    lead_sources: list[str]
-    project_fields: list[ProjectField] = Field(default_factory=list)
+    business_units: list[BusinessUnit]
+    countries: list[str] = Field(default_factory=list)
+    lead_fields: list[LeadField] = Field(default_factory=list)
     stages: list[Stage]
+    stuck_days: int = 45
+    customer_status: CustomerStatusRules
+    invalid_reasons: list[str]
     lost_reasons: list[str]
     churn_reasons: list[str]
-    customer_status: CustomerStatusRules
-    performance: Performance = Field(default_factory=Performance)
-    activity_types: list[str] = Field(default_factory=lambda: ["VISIT", "CALL", "NOTE"])
+    support_types: list[Coded] = Field(default_factory=list)
+    checkin_radius_m: int = 500
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":
@@ -100,25 +89,21 @@ class Settings(BaseModel):
         if len(set(codes)) != len(codes):
             raise ValueError("stage codes must be unique")
         if "LOST" in codes:
-            raise ValueError("LOST is reserved for closed projects")
-        known = set(codes)
+            raise ValueError("LOST is reserved for lost leads")
         for name in ("approach_stages", "active_stages"):
-            bad = set(getattr(self.customer_status, name)) - known
+            bad = set(getattr(self.customer_status, name)) - set(codes)
             if bad:
                 raise ValueError(f"customer_status.{name} has unknown stages: {sorted(bad)}")
-        fields = BUILTIN_PROJECT_FIELDS | {f.key for f in self.project_fields}
-        acts = set(self.activity_types)
+        known = CORE_LEAD_FIELDS | {f.key for f in self.lead_fields}
         for st in self.stages:
-            for r in st.gate:
-                if r.field and r.field not in fields:
-                    raise ValueError(f"stage {st.code}: unknown field '{r.field}'")
-                if r.activity and r.activity not in acts:
-                    raise ValueError(f"stage {st.code}: unknown activity type '{r.activity}'")
+            bad = set(st.gate) - known
+            if bad:
+                raise ValueError(f"stage {st.code}: unknown gate fields {sorted(bad)}")
         if self.company.base_currency not in self.company.fx_rates:
             raise ValueError("fx_rates must include the base currency")
         return self
 
-    # helpers -----------------------------------------------------------
+    # --- helpers -----------------------------------------------------------
     @property
     def stage_codes(self) -> list[str]:
         return [s.code for s in self.stages]
@@ -126,15 +111,24 @@ class Settings(BaseModel):
     def stage(self, code: str) -> Stage | None:
         return next((s for s in self.stages if s.code == code), None)
 
-    def next_stage(self, code: str) -> Stage | None:
-        codes = self.stage_codes
-        if code not in codes or codes.index(code) == len(codes) - 1:
-            return None
-        return self.stages[codes.index(code) + 1]
+    def stage_index(self, code: str) -> int:
+        return self.stage_codes.index(code) if code in self.stage_codes else -1
 
-    @property
-    def final_stage(self) -> str:
-        return self.stages[-1].code
+    def next_stage(self, code: str) -> Stage | None:
+        i = self.stage_index(code)
+        return self.stages[i + 1] if 0 <= i < len(self.stages) - 1 else None
+
+    def bu(self, code: str) -> BusinessUnit | None:
+        return next((b for b in self.business_units if b.code == code), None)
+
+    def lead_field(self, key: str) -> LeadField | None:
+        return next((f for f in self.lead_fields if f.key == key), None)
+
+    def field_label(self, key: str, lang: str = "zh") -> str:
+        f = self.lead_field(key)
+        if f:
+            return f.label.get(lang)
+        return CORE_LABELS.get(key, {}).get(lang, key)
 
     def to_base(self, amount: float | None, currency: str | None) -> float:
         if not amount:
@@ -143,29 +137,6 @@ class Settings(BaseModel):
         if rate is None:
             raise ValueError(f"no fx rate for currency {currency}")
         return float(amount) * rate
-
-    def field_label(self, key: str, lang: str = "en") -> str:
-        for f in self.project_fields:
-            if f.key == key:
-                return f.label.get(lang)
-        return BUILTIN_LABELS.get(key, {}).get(lang) or BUILTIN_LABELS.get(key, {}).get("en") or key
-
-
-BUILTIN_LABELS = {
-    "name": {"en": "Project name", "zh": "项目名称"},
-    "need": {"en": "Customer need", "zh": "客户需求"},
-    "contact_id": {"en": "Customer contact", "zh": "客户联系人"},
-    "source": {"en": "Lead source", "zh": "线索来源"},
-    "value_amount": {"en": "Estimated value", "zh": "预估金额"},
-    "currency": {"en": "Currency", "zh": "币种"},
-    "expected_close": {"en": "Expected close date", "zh": "预计成交日"},
-    "competitor": {"en": "Competitor", "zh": "竞争对手"},
-    "annual_volume": {"en": "Annual volume", "zh": "年用量"},
-    "decision_process": {"en": "Decision process", "zh": "决策流程"},
-    "payment_terms": {"en": "Payment terms", "zh": "付款条件"},
-    "test_result": {"en": "Test result (PASS/FAIL)", "zh": "测试结论"},
-    "quote_ref": {"en": "Confirmed quote reference", "zh": "已确认报价单号"},
-}
 
 
 def config_path() -> Path:

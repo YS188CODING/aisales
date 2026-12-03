@@ -1,9 +1,8 @@
-"""Login, sessions and who may see or change what.
+"""Login, sessions, and who may see or change what.
 
-- Personal accounts only (no shared password). Passwords stored as PBKDF2 hashes.
-- Failed logins are rate limited per email + IP.
-- SALES see their own customers plus the unowned pool; MANAGER sees their team;
-  ADMIN sees everything.
+- Personal accounts only. Passwords stored as PBKDF2 hashes; failed logins rate limited.
+- SALES see their own customers and leads plus the 公海 pool;
+  MANAGER sees their team; ADMIN sees everything.
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlmodel import Session, select
 
 from aisales.db import get_session
-from aisales.models import Account, Project, User
+from aisales.models import Customer, Lead, User, Visit
 
 _ITER = 200_000
 _FAILS: dict[str, list[float]] = defaultdict(list)
@@ -67,20 +66,20 @@ def current_user(request: Request, s: Session = Depends(get_session)) -> User:
     uid = request.session.get("uid")
     user = s.get(User, uid) if uid else None
     if not user or not user.active:
-        raise HTTPException(401, "Please log in")
+        raise HTTPException(401, "请先登录 Please log in")
     return user
 
 
 def require_admin(user: User = Depends(current_user)) -> User:
     if user.role != "ADMIN":
-        raise HTTPException(403, "Admins only")
+        raise HTTPException(403, "只有管理员可以操作 Admins only")
     return user
 
 
-# --- data scope -------------------------------------------------------------
+# --- data scope --------------------------------------------------------------
 
 def visible_users(s: Session, user: User) -> list[User]:
-    """People whose records this user may see (and report on)."""
+    """People whose records this user may see."""
     if user.role == "ADMIN":
         return s.exec(select(User).where(User.active == True)).all()  # noqa: E712
     if user.role == "MANAGER":
@@ -88,25 +87,28 @@ def visible_users(s: Session, user: User) -> list[User]:
     return [user]
 
 
-def can_view_account(s: Session, user: User, acc: Account) -> bool:
-    if user.role == "ADMIN" or acc.owner_id is None or acc.owner_id == user.id:
+def _sees_owner(s: Session, user: User, owner_id: int | None) -> bool:
+    if user.role == "ADMIN" or owner_id == user.id:
         return True
-    if user.role == "MANAGER":
-        owner = s.get(User, acc.owner_id)
+    if user.role == "MANAGER" and owner_id:
+        owner = s.get(User, owner_id)
         return bool(owner and owner.team == user.team)
     return False
 
 
-def can_edit_account(s: Session, user: User, acc: Account) -> bool:
-    if acc.owner_id is None:
+def can_view_customer(s: Session, user: User, c: Customer) -> bool:
+    return c.owner_id is None or _sees_owner(s, user, c.owner_id)
+
+
+def can_edit_customer(s: Session, user: User, c: Customer) -> bool:
+    if c.owner_id is None:                       # 公海: claim first, or a manager assigns
         return user.role in ("ADMIN", "MANAGER")
-    return can_view_account(s, user, acc)
+    return _sees_owner(s, user, c.owner_id)
 
 
-def can_edit_project(s: Session, user: User, p: Project) -> bool:
-    if user.role == "ADMIN" or p.owner_id == user.id:
-        return True
-    if user.role == "MANAGER":
-        owner = s.get(User, p.owner_id) if p.owner_id else None
-        return bool(owner and owner.team == user.team)
-    return False
+def can_edit_lead(s: Session, user: User, lead: Lead) -> bool:
+    return _sees_owner(s, user, lead.owner_id)
+
+
+def can_edit_visit(s: Session, user: User, v: Visit) -> bool:
+    return _sees_owner(s, user, v.owner_id)

@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>我的 · AISales</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#0b2a8a">
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js"></script></head>
+<body>
+<main id="m"></main>
+<script>
+(async () => {
+  await boot(() => App.lang === "en" ? "Me" : "我的", { active: "me" });
+  const L = (zh, en) => App.lang === "en" ? en : zh;
+  const me = App.me;
+  const role = { SALES: L("销售", "Sales"), MANAGER: L("主管", "Manager"), ADMIN: L("管理员", "Admin") }[me.role];
+  setSub(`${me.name} · ${me.team || ""} · ${role}`);
+  const rank = await api("GET", "/api/rank?period=quarter");
+  $("#m").innerHTML = `
+    <div class="card" style="background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff">
+      <div style="font-size:22px;font-weight:800">${esc(me.name)}</div><div class="small" style="opacity:.8">${esc(me.team || "")} · ${role} · ${esc(me.email)}</div>
+      ${rank.me ? `<a href="/rank.html" class="chip" style="display:inline-block;margin-top:8px;background:rgba(255,255,255,.18);color:#fff;border:0">${L("本季排名", "Quarter rank")} #${rank.me.rank} →</a>` : ""}
+    </div>
+    <div class="card"><div class="head"><h2>${t("language")}</h2></div>
+      <div class="row"><div class="grow muted small">${L("只影响你自己看到的界面；客户名、产品型号按原样显示。", "Only changes your own screens; customer names stay as entered.")}</div>
+        <select id="lg" style="width:auto"><option value="zh">中文</option><option value="en" ${App.lang === "en" ? "selected" : ""}>English</option></select></div>
+    </div>
+    <div class="card"><div class="head"><h2>${L("工具", "Tools")}</h2></div>
+      <a class="row" href="/rank.html" style="padding:10px 0;color:inherit;border-top:1px solid var(--line)"><span class="grow">🏆 ${t("rank")}</span>→</a>
+      <a class="row" href="/visits.html" style="padding:10px 0;color:inherit;border-top:1px solid var(--line)"><span class="grow">📍 ${L("拜访计划", "Visit plan")}</span>→</a>
+      ${me.role === "ADMIN" ? `<a class="row" href="/admin.html" style="padding:10px 0;color:inherit;border-top:1px solid var(--line)"><span class="grow">⚙️ ${L("管理：ERP 导入导出、目标、账号", "Admin: ERP import/export, targets, users")}</span>→</a>` : ""}
+    </div>
+    <div class="card"><div class="head"><h2>${L("加到手机桌面", "Add to home screen")}</h2></div>
+      <p class="muted small" style="margin:0">${L("iPhone：Safari 打开 → 分享 → 「添加到主屏幕」。安卓：Chrome 菜单 → 「添加到主屏幕」。之后像 App 一样从桌面打开。", "iPhone: Safari → Share → Add to Home Screen. Android: Chrome menu → Add to Home screen.")}</p>
+    </div>
+    <div class="card"><div class="head"><h2>${L("系统状态", "System")}</h2></div>
+      <div class="row small" style="padding:6px 0"><span class="grow">${L("AI 整理拜访记录", "AI visit notes")}</span><b>${me.ai === "ai" ? L("大模型", "AI model") : L("规则模式（未配置大模型）", "Rules (no AI key)")}</b></div>
+      <div class="row small" style="padding:6px 0"><span class="grow">${L("排行榜金额", "Ranking amounts")}</span><b>${me.role === "SALES" ? L("只看自己", "Own only") : L("全部可见", "All visible")}</b></div>
+      <p class="muted small" style="margin:6px 0 0">${L("AI 只出草稿，人确认后才保存；AI 不会改阶段，也不会对外发送任何东西。", "AI only drafts; a person confirms before saving. AI never moves a stage or sends anything out.")}</p>
+    </div>
+    <button class="ghost full" id="lo">${t("logout")}</button>`;
+  $("#lg").onchange = async (e) => { await api("POST", "/api/me/lang", { lang: e.target.value }); location.reload(); };
+  $("#lo").onclick = async () => { await fetch("/auth/logout", { method: "POST" }); location.href = "/login"; };
+})();
+</script>
+</body></html>
